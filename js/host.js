@@ -3,7 +3,7 @@ import { DEFAULT_CARDS, ACTIONS, TYPES, normalizeDeck, normalizeCard, cardHash, 
 import * as AI from './ai.js';
 import { BANK } from './bank.js';
 import { openRoom, roomCode, cleanCode } from './net.js';
-import { $, esc, nl, put, toast, bind, modal, closeModal, modalId, qr, link, crest, cardFace, effChip, effSentence, STATUS, ic, d20, runDice, landed, now } from './ui.js';
+import { $, esc, nl, put, toast, bind, modal, closeModal, modalId, qr, link, crest, cardFace, effChip, effSentence, raceText, STATUS, ic, d20, runDice, landed, now } from './ui.js';
 
 const KEY = 'tol_game_v10', store = AI.store;
 let S, net, status = 'connecting', online = new Set(), deck = normalizeDeck(store.json('dnd_cards', null));
@@ -90,6 +90,7 @@ function main() {
   const q = E.curQ(S), ph = S.qPhase, rest = Math.max(0, S.queue.length - S.qi - 1), rev = ph === 'revealed';
   let h = warnNet();
   if (S.draw) h += `<div class="warn" style="background:var(--rail2);border-color:var(--brass)">${cardFace(S.draw)}<b>¿Qué haces con esta carta?</b><div class="row"><button class="btn pri" data-act="play" data-uid="${S.draw.uid}">${ic('swords')}Usarla ya</button><button class="btn" data-act="drop">Descartar</button></div><div class="row"><span>Dar a</span>${everyone('giveDraw')}</div></div>`;
+  if (S.race) h += `<p class="race">${raceText(S)}</p>`;
   if (S.pick) h += pickBox();
   if (S.ask) h += `<div class="first"><span><strong>${esc(S.ask.who)}</strong><br>elige el tipo de la próxima pregunta</span><select data-change="asktype" aria-label="Tipo" style="width:auto"><option value="">Elegir tipo</option>${Object.entries(E.Q_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><button class="btn quiet" data-act="dismiss">Omitir</button></div>`;
   if (ph === 'none' || !q) h += `<section class="leaf stack"><h2 class="cat">${S.history.length ? 'Tanda terminada' : 'Primera tanda'}</h2><p>Genera 5 preguntas. La categoría que escribas vale solo para la primera, las otras 4 salen al azar.</p>${genForm()}</section>`;
@@ -139,7 +140,7 @@ function dock() {
   const mini = c => `<button class="mini t-${c.type}" data-act="card" data-uid="${c.uid}" data-k="c${c.uid}"><span aria-hidden="true">${esc(c.icon)}</span>${esc(c.name)}</button>`;
   const fx = S.effects;
   return `<button id="grip" data-grip aria-label="Cambiar ancho. Usa flechas" title="Arrastra para cambiar ancho"></button>
-  <section class="sec"><h2>Efectos activos</h2>${fx.length ? fx.map(e => `<div>${effSentence(S, e)}</div>${effChip(S, e)}`).join('') : '<p class="muted">Nadie bajo maldición ni bendición.</p>'}</section>
+  <section class="sec"><h2>Efectos activos</h2>${fx.length ? fx.map(e => `<div>${effSentence(S, e)}. <span class="muted">Por ${esc(e.by)}</span></div>${effChip(S, e)}`).join('') : '<p class="muted">Nadie bajo maldición ni bendición.</p>'}</section>
   <section class="sec"><h2>Cartas en mano</h2>${S.teams.map((t, ti) => `<div class="own" ${css(t)}><h3>${crest(t, 20)}<span class="grow">${esc(t.name)}</span><button class="btn quiet icon" data-act="give" data-ti="${ti}" aria-label="Dar carta a ${esc(t.name)}">${ic('plus')}</button></h3>${t.hand.map(mini).join('')}${S.players.filter(p => p.ti === ti).map(p => `<div class="who"><span>${esc(p.name)}</span><button class="btn quiet icon" data-act="give" data-ti="${ti}" data-id="${p.id}" aria-label="Dar carta a ${esc(p.name)}">${ic('plus')}</button></div>${p.hand.map(mini).join('')}`).join('')}</div>`).join('')}</section>`;
 }
 function diceModal() {
@@ -153,7 +154,7 @@ function autoModal() {
 }
 // ---------- ventanas ----------
 const head = t => `<header><h2>${t}</h2><button class="btn quiet icon" data-act="close" aria-label="Cerrar">${ic('x')}</button></header>`;
-function openLog() { ui.read = S.log.length; modal(`${head('Registro de la partida')}<ul class="log">${S.log.map(l => `<li>${ic(l.icon, 18)}<span>${esc(l.text)}</span><time>${new Date(l.ts).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</time></li>`).join('') || '<li>Aún no pasa nada.</li>'}</ul>`, { cls: 'md', id: 'log' }); put('#top', topBar()); }
+function openLog() { ui.read = S.log.length; modal(`${head('Registro de la partida')}<ul class="log">${S.log.map(l => `<li>${ic(l.icon, 18)}<span>${esc(l.text)}</span><time>${new Date(l.ts).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</time></li>`).join('') || '<li>Aún no pasa nada.</li>'}</ul><button class="btn" data-act="history">${ic('history')}Preguntas jugadas</button>`, { cls: 'md', id: 'log' }); put('#top', topBar()); }
 function openWho(id) { const p = E.player(S, id); if (!p) return closeModal(); const fx = [...E.effectsOn(S, { ti: p.ti, id }), ...E.effectsOn(S, { ti: p.ti })]; modal(`${head(esc(p.name))}<p>${esc(S.teams[p.ti].name)}. ${p.correct} aciertos. ${online.has(p.dev) ? 'Celular conectado.' : p.dev ? 'Celular desconectado.' : 'Sin celular.'}</p><div class="row">${fx.map(e => effChip(S, e)).join('') || '<span class="muted">Sin efectos activos.</span>'}</div><form class="row" data-submit="rename" data-id="${id}"><input class="grow" style="width:auto" name="n" value="${esc(p.name)}" maxlength="20" aria-label="Nombre"><button class="btn">Cambiar nombre</button></form><div class="row"><button class="btn" data-act="give" data-ti="${p.ti}" data-id="${id}">${ic('plus')}Dar carta</button><button class="btn" data-act="diceFor" data-ti="${p.ti}" data-id="${id}">${ic('dice')}Darle el dado</button><button class="btn no" data-act="kick" data-id="${id}">${ic('door')}Sacar de la partida</button></div>`, { id: 'p:' + id }); }
 const RULES = () => fetch('database.rules.json').then(r => r.text());
 let rules = '';

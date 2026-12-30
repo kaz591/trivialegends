@@ -1,5 +1,5 @@
 // Gemini. Clave vive solo en el navegador del host (localStorage).
-import { normalizeQuestion, shuffle } from './engine.js';
+import { normalizeQuestion, hintLeaks, shuffle } from './engine.js';
 import { ACTIONS, cardHash } from './cards.js';
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
 export const store = { get: (k, d = null) => { try { const v = localStorage.getItem(k); return v ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* lleno o bloqueado */ } }, json(k, d) { try { return JSON.parse(this.get(k)) ?? d; } catch { return d; } } };
@@ -54,16 +54,16 @@ export async function generate(opts) {
 Respeta tipo y categoría de cada una, en este orden:
 ${plan.map((p, i) => `${i + 1}. tipo "${p.tipo}", categoría "${p.categoria}". Campos: ${FORMAT[p.tipo]}`).join('\n')}
 Toda pregunta lleva además "tipo","categoria","pregunta","explicacion" (1 frase) y "pista": 1 o 2 frases completas que ayudan a deducir. La pista nunca contiene la respuesta, ni palabras de ella, ni sinónimos.
-No repitas: ${asked.slice(-40).join(' | ') || 'nada aún'}
+No repitas: ${asked.join(' | ') || 'nada aún'}
 Responde solo JSON: {"preguntas":[...]}`);
-  const list = (out.preguntas || out || []).map((r, i) => normalizeQuestion({ ...r, tipo: plan[i]?.tipo || r.tipo, categoria: plan[i]?.categoria || r.categoria })).filter(Boolean);
+  const list = (out.preguntas || out || []).map((r, i) => normalizeQuestion({ ...r, tipo: plan[i]?.tipo || r.tipo, categoria: plan[i]?.categoria || r.categoria })).filter(q => q && !asked.includes(q.text.slice(0, 70)));
   if (!list.length) throw new Error('Gemini devolvió preguntas incompletas. Intenta otra vez.');
   store.set('trivia_asked_questions', JSON.stringify([...asked, ...list.map(q => q.text.slice(0, 70))].slice(-100)));
   return list;
 }
 export async function makeHint(q, answer) {
   const d = await ask(`Pregunta de trivia: ${JSON.stringify(q.text)}. Respuesta secreta: ${JSON.stringify(answer)}. Escribe una pista útil de 1 o 2 frases completas, en español. Nunca incluyas la respuesta, partes de ella ni sinónimos. JSON: {"pista":"..."}`);
-  return String(d.pista || '').trim();
+  const h = String(d.pista || '').trim(); if (!h || hintLeaks(h, q)) throw new Error('La pista decía la respuesta. Toca Pista otra vez.'); return h;
 }
 // IA lee solo cartas sin acción. Resultado queda guardado en la carta: no gasta tokens otra vez.
 export const pendingCards = deck => Object.values(deck).flat().filter(c => !c.action || (c.actionFor && c.actionFor !== cardHash(c)));

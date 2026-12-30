@@ -1,14 +1,15 @@
 import { canBuzz, targetName, leftText } from './engine.js';
 import { openRoom, cleanCode } from './net.js';
-import { $, esc, nl, put, qr, link, crest, cardFace, until, now, setSkew, ic, d20, runDice, landed, wake, STATUS } from './ui.js';
+import { $, esc, nl, put, qr, link, crest, cardFace, until, now, setSkew, ic, d20, runDice, landed, wake, raceText, STATUS } from './ui.js';
 const room = cleanCode(new URLSearchParams(location.search).get('room')); let S = null, status = 'connecting', seenEv, seenScore, showEv = null, goal = null; const L = 'ABCDEF';
 export function start() {
   if (!room) { put('#app', '<div class="center"><h1>Falta la sala</h1><p>Abre la TV con el botón TV del host.</p></div>'); return; }
   let first = true;
   openRoom(room, { role: 'tv', dev: 'tv', onStatus: s => { status = s; render(); }, onState: s => { setSkew(s.now); S = s;
     if (first) { seenEv = s.event?.id; seenScore = s.lastScore?.id; first = false; }
-    if (s.event && s.event.id !== seenEv) { seenEv = s.event.id; showEv = s.event; setTimeout(() => { showEv = null; render(); }, 5500); }
-    if (s.lastScore && s.lastScore.id !== seenScore) { seenScore = s.lastScore.id; if (s.lastScore.pts > 0) { goal = s.lastScore; showEv = null; setTimeout(() => { goal = null; render(); }, 2600); } }
+    const fresh = s.event && s.event.id !== seenEv;
+    if (fresh) { seenEv = s.event.id; showEv = s.event; setTimeout(() => { showEv = null; render(); }, 5500); }
+    if (s.lastScore && s.lastScore.id !== seenScore) { seenScore = s.lastScore.id; if (s.lastScore.pts > 0) { goal = s.lastScore; if (!fresh) showEv = null; setTimeout(() => { goal = null; render(); }, 2600); } }
     render(); } });
   document.addEventListener('click', () => document.documentElement.requestFullscreen?.().catch(() => {})); addEventListener('resize', fit); document.fonts?.ready.then(fit); wake(); render();
 }
@@ -40,7 +41,7 @@ function mid() {
     if (q.answer && !q.ok) h += `<div class="ans">${nl(q.answer)}</div>`;
     h += '</section>';
   }
-  return h + `<div class="foot"><span>${q ? `Vale ${S.pts} ${S.pts === 1 ? 'punto' : 'puntos'}` : ''}${status === 'offline' ? ' Reconectando' : ''}</span><span class="join"><span>Únete</span><span class="code">${esc(room)}</span><span class="mqr">${qr(link('player', room))}</span></span></div>`;
+  return h + `<div class="foot"><span>${q ? `Vale ${S.pts} ${S.pts === 1 ? 'punto' : 'puntos'}` : ''}${S.race ? ` ${raceText(S)}` : ''}</span><span class="st ${status === 'online' ? '' : 'off'}">${ic(STATUS[status][1], 18)}${STATUS[status][0]}</span><span class="join"><span>Únete</span><span class="code">${esc(room)}</span><span class="mqr">${qr(link('player', room))}</span></span></div>`;
 }
 // Opciones SIEMPRE visibles: baja el tamaño hasta que quepa todo.
 function fit() { const l = $('.tv .leaf'); if (!l || innerWidth <= 800) return; let s = 1.45; l.style.setProperty('--s', s); while (l.scrollHeight > l.clientHeight + 1 && s > .35) { s -= .05; l.style.setProperty('--s', s); } l.querySelectorAll('img').forEach(i => { i.onload = fit; i.onerror = () => { i.remove(); fit(); }; }); }

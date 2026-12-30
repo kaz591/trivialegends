@@ -43,7 +43,7 @@ function render() {
   put('#app', h); sheet(); runDice();
 }
 function gameView() {
-  const t = S.teams[me.ti], fx = mine(), f = S.buzz.first; let mid;
+  const t = S.teams[me.ti], fx = mine(), sent = S.effects.filter(e => !e.good && e.from && (e.from.id ? e.from.id === me.id : e.from.ti === me.ti) && !fx.includes(e)), f = S.buzz.first; let mid;
   if (S.phase === 'end') { const r = [...S.teams].sort((a, b) => b.score - a.score); mid = `<div class="wait ${r[0] === t ? 'win' : ''}">${r[0] === t ? 'Ganaron la partida' : `Victoria de ${esc(r[0].name)}`}</div>`; }
   else if (canBuzz(S, me)) mid = `<button class="dome" data-act="buzz">${ic('bell', 44)}Timbrar</button>`;
   else if (f?.id === me.id) mid = '<div class="wait win">Tienes la palabra. Responde.</div>';
@@ -52,11 +52,11 @@ function gameView() {
   const mini = c => `<button class="mini t-${c.type}" data-act="open" data-uid="${c.uid}" data-k="${c.uid}" ${used.has(c.uid) ? 'disabled style="opacity:.5"' : ''}><span aria-hidden="true">${esc(c.icon)}</span><span class="grow">${esc(c.name)}</span>${used.has(c.uid) ? 'Usando' : ic('next', 18)}</button>`;
   const hand = (title, l, empty) => `<section class="sec"><h2>${title}</h2><div class="hand">${l.map(mini).join('') || `<p class="muted">${empty}</p>`}</div></section>`;
   return `<div class="ph"><div class="banner" ${css(t)}><span><span class="nm">${crest(t)}${esc(t.name)}</span><b style="font-size:20px">${esc(me.name)}</b></span><span class="pt" aria-label="${t.score} puntos">${t.score}</span></div>
-  ${status !== 'online' ? `<p class="st ${status === 'connecting' ? 'connecting' : 'off'}">${ic(STATUS[status][1], 18)}${STATUS[status][0]}</p>` : ''}
+  <p class="st ${status === 'online' ? '' : status === 'connecting' ? 'connecting' : 'off'}">${ic(STATUS[status][1], 18)}${STATUS[status][0]}</p>
   ${fx.length ? `<div class="row" aria-label="Efectos sobre ti">${fx.map(e => effChip(S, e)).join('')}</div>` : ''}
   <div class="foes">${S.teams.map((x, i) => i === me.ti ? '' : `<span ${css(x)}>${crest(x, 18)}${esc(x.name)}<b>${x.score}</b></span>`).join('')}</div>${mid}
   ${hand('Mis cartas', me.hand, 'Dos aciertos tuyos dan una carta.')}${t.hand.length ? hand(`Cartas de ${esc(t.name)}`, t.hand, '') : ''}
-  ${S.effects.some(e => e.by.startsWith(me.name + ' (') && e.target.ti !== me.ti) ? `<section class="sec"><h2>Tus maldiciones en juego</h2>${S.effects.filter(e => e.by.startsWith(me.name + ' (') && e.target.ti !== me.ti).map(e => `<div>${effSentence(S, e)}, <span${until(e)}>${leftText(e, now())}</span></div>`).join('')}</section>` : ''}
+  ${sent.length ? `<section class="sec"><h2>Tus maldiciones en juego</h2>${sent.map(e => `<div>${effSentence(S, e)}, <span${until(e)}>${leftText(e, now())}</span></div>`).join('')}</section>` : ''}
   <button class="btn quiet" data-act="leave">Salir de la sala</button></div>`;
 }
 let forced = '';

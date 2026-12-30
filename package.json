@@ -1,10 +1,10 @@
 {
   "name": "trivialegends", "private": true, "type": "module",
   "scripts": {
-    "dev": "python3 -m http.server 8080",
+    "dev": "python -m http.server 8080",
     "test": "node --test tests/engine.test.mjs tests/ai.test.mjs",
     "rtdb": "node tests/e2e/rtdb.cjs database.rules.json",
-    "e2e": "python3 tests/e2e/partida.py",
+    "e2e": "python tests/e2e/partida.py",
     "rules": "npx firebase-tools deploy --only database"
   },
   "devDependencies": { "targaryen": "^3.1.0", "ws": "^8.18.0" }

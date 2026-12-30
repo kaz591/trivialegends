@@ -7,7 +7,7 @@ def ctx(b,**k):
     c=b.new_context(**k); c.add_init_script(INIT); p=c.new_page()
     p.on('pageerror',lambda e:errs.append(str(e))); p.on('console',lambda m: m.type=='error' and errs.append(m.text)); p.on('dialog',lambda d:d.accept()); return p
 with sync_playwright() as pw:
-    b=pw.chromium.launch(); U='http://localhost:8080/'
+    b=pw.chromium.launch(channel=os.environ.get('CANAL')); U='http://localhost:8080/'
     h=ctx(b,viewport={'width':1440,'height':900}); h.goto(U); h.wait_for_selector('text=Arma la mesa'); h.wait_for_selector('.st:has-text("En línea")',timeout=8000); h.screenshot(path=OUT+'1setup.png')
     h.click('text=Abrir la sala'); code=h.inner_text('.lobby .code'); print('sala',code)
     tv=ctx(b,viewport={'width':1280,'height':720}); tv.goto(U+f'?mode=tv&room={code}'); tv.wait_for_selector('.tvlobby')

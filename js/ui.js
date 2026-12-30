@@ -26,6 +26,7 @@ export const cardFace = (c, extra = '') => `<article class="card t-${c.type}"><s
 export const until = e => e.unit === 'minutos' && !e.pending ? ` data-until="${e.until}"` : '';
 export const effChip = (S, e, act = 'effect') => `<button class="chip ${e.good ? 'good' : 'bad'}" data-act="${act}" data-id="${e.id}" data-k="e${e.id}"><span aria-hidden="true">${esc(e.icon)}</span><b>${esc(e.name)}</b><span class="left"${until(e)}>${leftText(e, now())}</span></button>`;
 export const effSentence = (S, e) => `${esc(targetName(S, e.target))} ${e.good ? 'tiene a favor' : 'sufre'} <b>${esc(e.name)}</b>`;
+export const raceText = S => `Gana la ronda quien llegue a <b>${S.race.n}</b>. ${S.teams.map((t, i) => `${esc(t.name)} ${S.race.hits[i]}`).join(', ')}`;
 let skew = 0; export const setSkew = n => { skew = n - Date.now(); }; export const now = () => Date.now() + skew;
 setInterval(() => { for (const el of document.querySelectorAll('[data-until]')) { const t = leftText({ unit: 'minutos', until: +el.dataset.until }, now()); if (el.textContent !== t) el.textContent = t; } for (const el of document.querySelectorAll('[data-count]')) { const s = Math.max(0, Math.ceil((+el.dataset.count - now()) / 1000)); if (el.textContent !== String(s)) { el.textContent = s; el.classList.toggle('low', s <= 10); } } }, 250);
 export const STATUS = { connecting: ['Conectando', 'wifi'], online: ['En línea', 'wifi'], offline: ['Sin conexión', 'wifioff'], denied: ['Firebase cerrado', 'wifioff'] };
