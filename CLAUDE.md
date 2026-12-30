@@ -19,7 +19,8 @@ Especificación completa de producto: `docs/SPEC.md`. Léela antes de cambiar co
 |---|---|
 | `js/engine.js` | Motor puro. Reglas del juego. Sin DOM ni red |
 | `js/cards.js` | Mazo, acciones, migración de cartas viejas |
-| `js/games.js` | Mini juegos y sorpresas, como datos |
+| `js/games.js` | Mini juegos, sorpresas y misiones, como datos |
+| `js/stats.js` | Estadísticas, puro |
 | `js/net.js` | Firebase + BroadcastChannel. Estado, acciones, presencia |
 | `js/host.js` `js/tv.js` `js/player.js` | Una vista por modo (`?mode=tv`, `?mode=player`) |
 | `js/ai.js` | Gemini: preguntas, pistas, lectura de cartas |
@@ -30,7 +31,7 @@ Especificación completa de producto: `docs/SPEC.md`. Léela antes de cambiar co
 1. Host manda. Celular manda acción, `dispatch()` valida, `publish()` reparte. Celular nunca escribe estado.
 2. En host todo cambio pasa por `go()`: motor, guardar, publicar, pintar. No llamar pintados sueltos. Así el inventario nunca queda viejo.
 3. Cartas se identifican por `uid`, jugadores por `id`. Nunca por posición ni nombre.
-4. `publicView()` no envía pregunta oculta ni respuesta antes de revelar. Única excepción: el reto en curso de un mini juego (`mg.item`), que la TV y los demás celulares no deben pintar.
+4. `publicView()` no envía pregunta oculta ni respuesta antes de revelar. Única excepción: el reto en curso de un mini juego (`mg.item`), y las misiones (`players[].mis`), que la TV y los demás celulares no deben pintar.
 5. Estado viaja como texto JSON: Firebase borra arreglos vacíos.
 6. Todo texto de usuario pasa por `esc()`.
 7. Pistas: no bajar `maxOutputTokens`. Los modelos gastan tokens pensando y cortan la frase.

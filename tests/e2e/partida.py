@@ -39,7 +39,7 @@ with sync_playwright() as pw:
     # timbre solo Isa y Toto
     h.click('.sec .pl:has-text("Chago")'); h.click('text=Habilitar timbre'); i.wait_for_selector('.dome'); ph['Toto'].wait_for_selector('.dome'); c.wait_for_selector('text=no participas'); i.screenshot(path=OUT+'p6buzz.png'); tv.wait_for_timeout(300); tv.screenshot(path=OUT+'t5buzz.png')
     h.click('.sec .pl:has-text("Chago")'); c.wait_for_selector('.dome'); c.click('.dome'); h.wait_for_selector('.first:has-text("Chago")'); i.wait_for_selector('text=timbró primero'); tv.wait_for_selector('.first:has-text("Chago")'); h.hover('text=Mostrar respuesta'); h.wait_for_timeout(200); h.screenshot(path=OUT+'5first.png'); tv.screenshot(path=OUT+'t6q.png')
-    assert '4 pt' in h.inner_text('.first'); h.click('text=Correcta >> nth=0'); tv.wait_for_selector('.goal'); tv.screenshot(path=OUT+'t7goal.png'); h.wait_for_selector('.banner .pt:has-text("4")'); print('OK doble puntos = 4')
+    assert '4 pt' in h.inner_text('.first'); h.click('.first >> text=Correcta >> nth=0'); tv.wait_for_selector('.goal'); tv.screenshot(path=OUT+'t7goal.png'); h.wait_for_selector('.banner .pt:has-text("4")'); print('OK doble puntos = 4')
     tv.wait_for_selector('.goal',state='detached'); tv.screenshot(path=OUT+'t8rev.png'); h.click('text=Siguiente'); h.click('text=Revelar pregunta'); h.click('text=Habilitar timbre'); i.wait_for_selector('.dome'); print('OK timbre se reinicia')
     h.click('text=Pista >> nth=0'); tv.wait_for_selector('.hint'); print('pista:',tv.inner_text('.hint')); h.click('text=Timbre abierto')
     # todas las preguntas caben en TV

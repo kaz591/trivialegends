@@ -15,6 +15,7 @@
 
 ## Preguntas
 - Host elige cuántas generar (1, 2, 3, 5 o 10; empieza en 1) y qué: mezcla mitad mini juegos, solo mini juegos, solo preguntas o un tipo. Categoría escrita vale solo para la primera; las otras, categorías distintas al azar. Generar con una pregunta en juego suma a la cola.
+- Categorías propias: se guardan junto al campo de categoría y se puede jugar solo con ellas.
 - Regenerar: cambia la pregunta en juego por otra del mismo tipo y categoría, o todas las que faltan.
 - Dificultad por aciertos esperados: fácil 7 de cada 10 personas, media la mitad, difícil 3 de cada 10. Ninguna regalada ni imposible. Público: Latinoamérica, de 25 a 70 años, la mayoría cerca de 35.
 - Tipos: múltiple, V/F, ordenar, varias correctas, emparejar, abierta, imagen, completar, numérica, relámpago, sonido, cadena, sigue cantando. Más los mini juegos.
@@ -30,6 +31,19 @@ Fiesta tipo Bamboozled: pasan cosas, no solo preguntas. Lista y reglas en `js/ga
 - Por turnos (audífonos locos, mímica, palabra prohibida, tararea, imitador, dibujo a ciegas, tres en diez, ni sí ni no): juega un equipo, rota solo, el host puede cambiar equipo y jugador antes de arrancar. Reloj, varios retos, 1 punto por logrado. El reto secreto lo ven solo el host y el celular de quien actúa, y solo con el reloj andando. Al terminar, todos ven la lista.
 - Para todos con timbre: descifra los emojis, llena la letra, reto en vivo (host da la palabra al ganador).
 - Sorpresas: entre preguntas, 1 de cada 3 veces pasa algo (doble, cartas para todos, rayo, puntos gratis, estatua, dado, impuesto al líder, trueque de cartas). Host las apaga con un botón.
+
+- El precio es correcto: artículo o servicio de Medellín, precio en COP. Cada jugador lo escribe en su celular; gana el más cercano sin pasarse, y si todos se pasan, el más cercano. Nadie ve precios ajenos hasta cerrar. El host puede corregir el precio real y anotar por equipos sin celular.
+
+## Misiones secretas
+- Se ganan acertando una pregunta en Difícil, con Contrato Secreto, con la sorpresa Mensajero nocturno o de mano del host. Una a la vez por jugador. Lista en `js/games.js`.
+- Unas las cuenta el motor; otras las reclama el jugador y las juzga el host. Cumplida: suma puntos y se anuncia. Si la cuenta: la pierde y su equipo pierde 2 puntos, lo marca el host.
+- Solo las ven su dueño y el host.
+
+## Estadísticas
+Botón en la barra del host y al final. Por jugador: puntos, aciertos, fallos, puntería, racha, rapidez de timbre, cartas y misiones. Datos curiosos también en la TV al final. Se calculan en `js/stats.js` del historial.
+
+## Carga
+Mientras la IA crea retos sale un aviso flotante que no bloquea nada.
 
 ## Timbre
 - Host elige participantes y habilita. Solo ellos ven un botón rojo grande: gema de rubí en aro de bronce, realista.
@@ -47,6 +61,7 @@ Fiesta tipo Bamboozled: pasan cosas, no solo preguntas. Lista y reglas en `js/ga
 - Celular: carta nueva sale a pantalla completa. Tocar carta muestra detalle y "Usar carta".
 - Usarla ejecuta su efecto de verdad (lista en `ACTIONS`). Si no puede aplicarse, vuelve a la mano. Decreto del Dragón lleva la cuenta de aciertos y anuncia quién gana la ronda.
 - Carta usada contra una persona es secreta: se enteran solo quien la usa, el host y esa persona. La TV no muestra carta, dado ni efecto. Contra un equipo sí es pública.
+- Cartas marcadas secretas: no se pueden revelar (si lo hace, el host se la quita), no salen en la TV y no firman. Se marcan en el editor.
 - Con objetivo: jugador y host pueden elegir; el primero decide.
 - Editor: icono, nombre, texto, acción, objetivo (equipo, jugador, ambos), duración en preguntas o minutos, fija o por D20.
 - IA lee solo cartas sin acción, una vez, y guarda el resultado.

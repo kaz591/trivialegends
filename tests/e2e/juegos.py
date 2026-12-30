@@ -32,7 +32,7 @@ with sync_playwright() as pw:
     shot('fin-turno')
     for k in ('emojis','letra','duelo'):
         gen(k); tv.wait_for_selector('.tv .leaf:not(.only)'); shot(k); old=h.inner_text('.leaf .q'); h.click('[data-act=regen]'); h.click('text=Revelar pregunta'); assert h.inner_text('.leaf .q')!=old,k
-        h.click('text=Habilitar timbre'); ph['Beto'].click('.dome'); h.click('text=Correcta >> nth=0'); h.wait_for_selector('.leaf .ans')
+        h.click('text=Habilitar timbre'); ph['Beto'].click('.dome'); h.click('.first >> text=Correcta >> nth=0'); h.wait_for_selector('.leaf .ans')
         print('OK',k,'y regenerar |',old)
     h.click('[data-act=gn][data-n="3"]'); h.select_option('[data-change=gtype]','random'); h.click('[data-submit=gen] .btn.big'); h.wait_for_selector('text=Regenerar las 2 que faltan'); h.click('[data-act=regenRest]'); h.wait_for_selector('text=Regenerar las 2 que faltan'); print('OK cantidad 3 y regenerar las que faltan'); b.close()
 for x in bad: print('MAL',*x)
