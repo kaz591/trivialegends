@@ -70,7 +70,8 @@ export function normalizeQuestion(r) {
     q.list = (r.lista || []).map(x => ({ p: String(x.p || x.pregunta || ''), r: String(x.r || x.respuesta || '') })).filter(x => x.p);
     if (!q.list.length) return null; q.li = 0; q.text = q.text || 'Ronda relámpago';
   } else q.solution = String(r.correcta ?? '').trim();
-  if (!q.text) return null;
+  if (type === 'duelo' && !q.solution) q.solution = 'El host decide quién gana.';
+  if (!q.text || (['emojis', 'letra'].includes(type) && !q.solution)) return null;
   if (hintLeaks(q.hint, q)) q.hint = '';
   return q;
 }

@@ -10,11 +10,13 @@ export const GAMES = {
   imita: { icon: '🦜', name: 'El imitador', secs: 60, ve: 'actor', regla: 'Imita la voz, los gestos o el sonido, sin decir el nombre. Su equipo adivina.', pide: cosas('personajes de ficción, animales u objetos con voz, gesto o sonido inconfundible') },
   dibujo: { icon: '🙈', name: 'Dibujo a ciegas', secs: 60, ve: 'actor', regla: 'Lee la palabra, cierra los ojos y dibújala en papel. Su equipo adivina.', pide: cosas('cosas concretas que se dibujan en 10 segundos') },
   tres: { icon: '⏱️', name: 'Tres en diez', secs: 10, cada: true, ve: 'todos', regla: 'Nombra 3 en 10 segundos. El reloj no perdona.', pide: cosas('retos que empiezan con "3" y piden nombrar cosas cotidianas, como "3 cosas que se pierden en casa"') },
-  sino: { icon: '🤐', name: 'Ni sí ni no', secs: 60, ve: 'host', regla: 'El host pregunta sin parar. Contesta rápido, sin decir "sí", "no" ni quedarse callado.', pide: '"lista":[10 preguntas cortas y tramposas que casi obligan a contestar sí o no]' },
+  sino: { icon: '🤐', name: 'Ni sí ni no', secs: 60, ve: 'host', regla: 'El host pregunta sin parar. Contesta rápido, sin decir "sí", "no" ni quedarse callado.', pide: '"lista":[10 preguntas personales, cortas y graciosas, de 3 a 8 palabras, que casi obligan a contestar sí o no; nunca de conocimientos]' },
   emojis: { icon: '😜', name: 'Descifra los emojis', regla: '¿Qué se esconde en estos emojis?', pide: '"correcta":"película, canción, serie o refrán famoso". La pregunta son SOLO de 3 a 6 emojis que lo representan, sin texto' },
   letra: { icon: '🎤', name: 'Llena la letra', regla: 'Completa los espacios. Vale cantarla.', pide: '"correcta":"palabras que faltan, en orden","explicacion":"título y artista","busqueda":"título artista audio oficial". La pregunta es UN solo verso corto y real, de 12 palabras como máximo, de una canción famosísima en Latinoamérica, con 1 a 3 palabras reemplazadas por ____. Usa solo un verso que recuerdes con exactitud' },
-  duelo: { icon: '🤸', name: 'Reto en vivo', secs: 30, regla: 'Pasa uno por equipo. El host decide quién gana.', pide: '"correcta":"cómo se decide quién gana". La pregunta es un reto divertido para uno de cada equipo a la vez, de 30 segundos, que pueda hacer alguien de 70 años sin riesgo, sentado o de pie, con objetos que hay en cualquier casa' },
+  duelo: { icon: '🤸', name: 'Reto en vivo', secs: 30, regla: 'Pasa uno por equipo. El host decide quién gana.', pide: '"correcta":"cómo se decide quién gana, en 1 frase", siempre presente. La "pregunta" es la orden completa, que dice qué hacer y con qué objeto (como "Doblen una servilleta en forma de barco"): un reto divertido para uno de cada equipo a la vez, de 30 segundos, que pueda hacer alguien de 70 años sin riesgo, sentado o de pie, con objetos que hay en cualquier casa' },
 };
+// Temas de fiesta: con categorías de examen (Medicina, Matemáticas) los juegos salían como tarea.
+export const TEMAS = ['Cine', 'Música', 'Comida', 'Vida diaria', 'Animales', 'Familia', 'Viajes', 'Fiestas', 'Los 90 y 2000', 'Telenovelas', 'Oficios', 'Famosos'];
 export const isGame = t => !!GAMES[t];
 export const isTurn = t => !!GAMES[t]?.ve;
 

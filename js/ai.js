@@ -1,6 +1,6 @@
 // Gemini. Clave vive solo en el navegador del host (localStorage).
 import { normalizeQuestion, hintLeaks, shuffle } from './engine.js';
-import { GAMES, isGame, isTurn } from './games.js';
+import { GAMES, TEMAS, isGame, isTurn } from './games.js';
 import { ACTIONS, cardHash } from './cards.js';
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
 export const store = { get: (k, d = null) => { try { const v = localStorage.getItem(k); return v ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* lleno o bloqueado */ } }, json(k, d) { try { return JSON.parse(this.get(k)) ?? d; } catch { return d; } } };
@@ -58,7 +58,9 @@ export function planBatch({ type = 'random', cat = '', n = 5, rnd = Math.random 
   const quiz = shuffle(RANDOM, rnd), games = shuffle(Object.keys(GAMES), rnd), par = rnd() < .5 ? 0 : 1; // mezcla: uno y uno
   const tipo = i => type === 'random' ? (i % 2 === par ? games : quiz)[(i >> 1) % 10] : type === 'games' ? games[i % games.length] : type === 'quiz' ? quiz[i % quiz.length] : type;
   const cats = shuffle(allCats().filter(c => c.toLowerCase() !== cat.trim().toLowerCase()), rnd);
-  return Array.from({ length: n }, (_, i) => ({ tipo: tipo(i), categoria: i === 0 && cat.trim() ? cat.trim() : cats[i % cats.length] }));
+  const temas = shuffle(TEMAS.filter(c => c.toLowerCase() !== cat.trim().toLowerCase()), rnd), used = new Set();
+  const tema = t => { const l = isGame(t) ? temas : cats, c = l.find(x => !used.has(x)) || l[0]; used.add(c); return c; };
+  return Array.from({ length: n }, (_, i) => { const t = tipo(i); return { tipo: t, categoria: i === 0 && cat.trim() ? cat.trim() : tema(t) }; });
 }
 const askKey = q => (isTurn(q.type) ? q.list.map(x => x.p).join(', ') : q.text).slice(0, 70);
 export async function generate(opts) {
