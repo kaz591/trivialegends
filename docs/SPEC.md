@@ -109,3 +109,7 @@ Estado siempre visible. Si Firebase bloquea, la app dice la causa y cómo arregl
 
 ## Estandartes
 - Salen de los GIF originales con `python tools/estandartes.py CARPETA`: una hoja de 54 cuadros por color y `css/estandartes.css`. El número copia el movimiento medido en la tela, con el mismo reloj; `put()` conserva la fase al repintar.
+
+## Aciertos en la TV y versión
+- 100 personas dijeron: cada acierto o fallo sale en grande 2 s en la TV y queda en el tablero.
+- `publicView().ver`: TV y celulares con versión anterior bajan los archivos y recargan solos (`alDia`).

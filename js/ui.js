@@ -1,12 +1,12 @@
 import { ic } from './icons.js';
-import { leftText, targetName } from './engine.js';
+import { leftText, targetName, VER } from './engine.js';
 import { TYPES, durText } from './cards.js';
 export { ic };
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const nl = s => esc(s).replace(/\n/g, '<br>');
 // Pinta solo si cambió. Conserva foco, scroll y animaciones del resto.
-export function put(sel, html) { const el = typeof sel === 'string' ? $(sel) : sel; if (!el || el._h === html) return false; const a = document.activeElement, k = el.contains(a) && a.dataset?.k, at = k && a.selectionStart; el._h = html; el.innerHTML = html; el.querySelectorAll('.banner').forEach(b => b.style.setProperty('--t', `-${Math.round(performance.now())}ms`)); /* la tela sigue donde iba, no salta al repintar */ if (k) { const n = $(`[data-k="${CSS.escape(k)}"]`, el); n?.focus(); if (at != null) try { n.setSelectionRange(at, at); } catch { /* sin cursor */ } } return true; }
+export function put(sel, html) { const el = typeof sel === 'string' ? $(sel) : sel; if (!el || el._h === html) return false; const a = document.activeElement, k = el.contains(a) && a.dataset?.k, at = k && a.selectionStart; el._h = html; el.innerHTML = html; el.querySelectorAll('.banner').forEach(b => b.getAnimations?.({ subtree: true }).forEach(a => { if (/^(tela|num)-/.test(a.animationName)) a.startTime = 0; })); /* la tela sigue donde iba, no salta al repintar */ if (k) { const n = $(`[data-k="${CSS.escape(k)}"]`, el); n?.focus(); if (at != null) try { n.setSelectionRange(at, at); } catch { /* sin cursor */ } } return true; }
 export function toast(t, bad) { const d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : ''); d.textContent = t; $('#toasts').append(d); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); setTimeout(() => d.remove(), 4200); }
 // Un solo oyente: <button data-act="x" data-…> llama a acts.x(dataset, el, ev)
 export function bind(acts) {
@@ -41,3 +41,9 @@ export function runDice(done) { for (const el of document.querySelectorAll('[dat
 export const landed = id => spun.has(id);
 export async function wake() { try { await navigator.wakeLock?.request('screen'); } catch { /* batería baja */ } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && document.body.dataset.mode !== 'host') wake(); });
+// Pestaña abierta desde antes de publicar: si el host ya tiene versión más nueva, baja los archivos y recarga. Una vez por minuto como máximo.
+export function alDia(ver) {
+  if (!ver || ver <= VER || Date.now() - (+sessionStorage.tol_ver || 0) < 60000) return; sessionStorage.tol_ver = Date.now();
+  const l = performance.getEntriesByType('resource').map(r => r.name).filter(u => u.startsWith(location.origin) && /\.(js|css)(\?|$)/.test(u));
+  Promise.allSettled(l.map(u => fetch(u, { cache: 'reload' }))).then(() => location.reload());
+}

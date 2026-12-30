@@ -3,16 +3,16 @@ import { cop, champs } from './engine.js';
 import { GAMES } from './games.js';
 import { esGrupo, FALLOS } from './grupo.js';
 import { openRoom, cleanCode } from './net.js';
-import { $, esc, nl, put, qr, link, crest, cardFace, until, now, setSkew, ic, d20, runDice, landed, wake, raceText, insightList, title, STATUS } from './ui.js';
-const room = cleanCode(new URLSearchParams(location.search).get('room')); let S = null, status = 'connecting', seenEv, seenScore, showEv = null, goal = null; const L = 'ABCDEF';
+import { $, esc, nl, put, qr, link, crest, cardFace, until, now, setSkew, ic, d20, runDice, landed, wake, raceText, insightList, title, STATUS, alDia } from './ui.js';
+const room = cleanCode(new URLSearchParams(location.search).get('room')); let S = null, status = 'connecting', seenEv, seenScore, showEv = null, goal = null, golpe = null; const L = 'ABCDEF';
 export function start() {
   if (!room) { put('#app', '<div class="center"><h1>Falta la sala</h1><p>Abre la TV con el botón TV del host.</p></div>'); return; }
   let first = true;
-  openRoom(room, { role: 'tv', dev: 'tv', onStatus: s => { status = s; render(); }, onState: s => { setSkew(s.now); S = s;
+  openRoom(room, { role: 'tv', dev: 'tv', onStatus: s => { status = s; render(); }, onState: s => { alDia(s.ver); setSkew(s.now); if (S) tablero(S, s); S = s;
     if (first) { seenEv = s.event?.id; seenScore = s.lastScore?.id; first = false; }
     const fresh = s.event && s.event.id !== seenEv;
     if (fresh) { seenEv = s.event.id; showEv = s.event; setTimeout(() => { showEv = null; render(); }, 5500); }
-    if (s.lastScore && s.lastScore.id !== seenScore) { seenScore = s.lastScore.id; if (s.lastScore.pts > 0) { goal = s.lastScore; if (!fresh) showEv = null; setTimeout(() => { goal = null; render(); }, 2600); } }
+    if (s.lastScore && s.lastScore.id !== seenScore) { seenScore = s.lastScore.id; if (s.lastScore.pts > 0) { goal = s.lastScore; if (!fresh) showEv = null; setTimeout(() => { goal = null; render(); }, golpe ? 4600 : 2600); } }
     render(); } });
   velas(); document.addEventListener('click', () => document.documentElement.requestFullscreen?.().catch(() => {})); addEventListener('resize', fit); document.fonts?.ready.then(fit); wake(); render();
 }
@@ -41,7 +41,7 @@ function velas() {
   let x = 7; const r = () => (x = x * 16807 % 2147483647) / 2147483647; // siempre el mismo salón
   $('#ambiente').insertAdjacentHTML('beforeend', `<div class="cielo"></div><div class="velas">${Array.from({ length: 17 }, (_, i) => { // 6 a la izquierda, 6 a la derecha y 5 arriba, una por casilla para que no se amontonen
     const lado = i < 12, n = lado ? i % 6 : i - 12, d = lado ? [.95, .3, .7, .15, .85, .45][i < 6 ? n : 5 - n] : [.25, .75, .4, .9, .3][n];
-    const izq = lado ? (i < 6 ? 1.5 : 82) + (n % 2) * 8.5 + r() * 5 : 22 + n * 12.5 + r() * 6, top = lado ? 27 + n * 6.6 + r() * 3 : (n % 2 ? -1 : 2) + r() * 4; return `<span class="${d > .55 ? 'cerca' : ''}" style="left:${izq.toFixed(1)}%;top:${top.toFixed(1)}%;width:${(.42 + d * 1.25).toFixed(2)}vw;opacity:${(.6 + d * .4).toFixed(2)};animation-duration:${(6 + r() * 6).toFixed(1)}s;animation-delay:-${(r() * 12).toFixed(1)}s"><i style="animation-delay:-${(r() * 2).toFixed(2)}s"></i></span>`; }).join('')}</div>`);
+    const izq = lado ? (i < 6 ? 1.5 : 82) + (n % 2) * 8.5 + r() * 5 : 22 + n * 12.5 + r() * 6, top = lado ? 27 + n * 6.6 + r() * 3 : (n % 2 ? -1 : 2) + r() * 4; return `<span class="${d > .55 ? 'cerca' : ''}" style="left:${izq.toFixed(1)}%;top:${top.toFixed(1)}%;width:${(.8 + d * 1.7).toFixed(2)}vw;opacity:${(.6 + d * .4).toFixed(2)};animation-duration:${(6 + r() * 6).toFixed(1)}s;animation-delay:-${(r() * 12).toFixed(1)}s"><i style="animation-delay:-${(r() * 2).toFixed(2)}s"></i></span>`; }).join('')}</div>`);
 }
 function grupo(q) {
   const m = S.mj, g = GAMES[q.type], rev = S.qPhase === 'revealed', nom = id => esc(targetName(S, { id })), li = (b, t, c = '') => `<li class="${c}"><b>${b}</b>${t}</li>`; let h = '';
@@ -76,9 +76,17 @@ function mid() {
 }
 // Opciones SIEMPRE visibles: baja el tamaño hasta que quepa todo.
 function fit() { const l = $('.tv .leaf'); if (!l || innerWidth <= 800) return; let s = 1.45; l.style.setProperty('--s', s); while (l.scrollHeight > l.clientHeight + 1 && s > .35) { s -= .05; l.style.setProperty('--s', s); } l.querySelectorAll('img').forEach(i => { i.onload = fit; i.onerror = () => { i.remove(); fit(); }; }); }
+// 100 personas dijeron: cada respuesta que atinan, o cada fallo, sale en grande
+let quita;
+function tablero(a, b) {
+  if (a.q?.id !== b.q?.id || a.q?.type !== 'cien' || !a.mj || !b.mj) return;
+  const i = b.mj.slots.findIndex((s, i) => s?.ok && !a.mj.slots[i]?.ok), no = b.mj.x > a.mj.x || (a.mj.steal && a.qPhase !== b.qPhase && i < 0); if (i < 0 && !no) return;
+  golpe = i < 0 ? { no } : b.mj.slots[i]; clearTimeout(quita); quita = setTimeout(() => { golpe = null; render(); }, 2000);
+}
 function over() {
   let h = ''; const d = S.dice?.secret ? null : S.dice;
   if (d && S.phase === 'play') h = `<div class="over"><h2>${esc(d.label)}</h2>${d20(d)}<p class="dice-msg ${landed(d.id) ? 'on' : ''}">${esc(d.msg || (d.result == null ? '' : ''))}</p>${d.result == null ? `<h2>${d.who.host ? 'Lanza el host' : `Lanza ${esc(targetName(S, d.who))}`}</h2>` : ''}</div>`;
+  else if (golpe) h = `<div class="over hit100 ${golpe.no ? 'no' : ''}">${golpe.no ? '<b>✕</b><h2>No está</h2>' : `<h2>¡Sí está!</h2><b>${esc(golpe.p)}</b><p>${golpe.n} de 100 lo dijeron</p>`}</div>`;
   else if (goal) { const t = S.teams[goal.ti]; h = `<div class="over goal" ${css(t)}><h2>${esc(t.name)}</h2><b>+${goal.pts}</b><p>${esc(goal.who)}</p></div>`; }
   else if (showEv && ve('cards')) h = `<div class="over"><h2>${esc(showEv.by)} ${showEv.giro ? '' : showEv.to ? `contra ${esc(showEv.to)}` : 'usa carta'}</h2>${cardFace({ icon: showEv.icon, name: showEv.name, effect: showEv.text, type: showEv.bad ? 'bad' : 'good', dur: null }).replace(/<footer>.*<\/footer>/, '')}</div>`;
   put('#layer', h); runDice();

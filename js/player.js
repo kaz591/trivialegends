@@ -3,7 +3,7 @@ import { cop, price } from './engine.js';
 import { GAMES } from './games.js';
 import { esGrupo } from './grupo.js';
 import { openRoom, cleanCode } from './net.js';
-import { $, esc, put, toast, bind, modal, closeModal, modalId, crest, cardFace, effChip, effSentence, until, now, setSkew, ic, d20, runDice, landed, wake, title, STATUS } from './ui.js';
+import { $, esc, put, toast, bind, modal, closeModal, modalId, crest, cardFace, effChip, effSentence, until, now, setSkew, ic, d20, runDice, landed, wake, title, STATUS, alDia } from './ui.js';
 import { leftText } from './engine.js';
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* privado */ } } };
 const params = new URLSearchParams(location.search);
@@ -14,6 +14,7 @@ export function start() { bind(acts); if (room) connect(); render(); }
 function connect() { net?.close(); S = null; slow = false; status = 'connecting'; net = openRoom(room, { role: 'player', dev, onState, onStatus: s => { status = s; render(); } }); setTimeout(() => { if (!S) { slow = true; render(); } }, 6000); }
 const send = (t, a = {}) => net.send({ ...a, t, g: S?.gameId });
 function onState(s) {
+  alDia(s.ver);
   setSkew(s.now); if (s.gameId !== game) { game = s.gameId; prev = null; sheets = []; used.clear(); if (me) { ti = null; closeModal(); } me = null; joining = false; }
   S = s; const was = me; me = s.players ? byDev(s, dev) || null : null;
   if (was && !me && s.phase !== 'setup') { ti = null; prev = null; sheets = []; closeModal(); if (Date.now() - bye > 5000) toast('El host te sacó de la partida', true); }

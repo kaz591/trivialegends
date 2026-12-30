@@ -11,6 +11,7 @@ export const TEAM_DEFS = [
   { name: 'Los Grifos', color: '#74b4f2', crest: 'grifo' },
   { name: 'Los Basiliscos', color: '#bd9bf5', crest: 'basilisco' },
 ];
+export const VER = '2026-12-30.1'; // subirla en cada publicación: TV y celulares abiertos se actualizan solos
 export const COLORS = ['#e6b54a', '#ee6b52', '#74b4f2', '#bd9bf5', '#a8d15c', '#f291b8', '#5fd0c5', '#e9e2d0'];
 export const Q_TYPES = {
   multiple: 'Selección múltiple', truefalse: 'Verdadero o falso', order: 'Ordenar', multianswer: 'Varias correctas',
@@ -458,7 +459,7 @@ export function dispatch(S, a, C = {}, from = null) {
 
 // Lo que ven TV y celulares. Nunca filtra respuesta ni pregunta oculta.
 export function publicView(S, now = Date.now()) {
-  if (S.phase === 'setup') return { phase: 'setup', gameId: S.gameId, now };
+  if (S.phase === 'setup') return { ver: VER, phase: 'setup', gameId: S.gameId, now };
   const q = curQ(S), open = ['question', 'revealed'].includes(S.qPhase), rev = S.qPhase === 'revealed';
   const pq = q && S.qPhase !== 'none' ? { id: q.id, cat: q.cat, type: q.type, para: q.para ?? null } : null;
   if (pq && open) Object.assign(pq, { text: q.type === 'lightning' ? q.list[q.li].p : q.type === 'audio' ? q.text || 'Escucha y adivina' : q.text,
@@ -467,7 +468,7 @@ export function publicView(S, now = Date.now()) {
   // Reto secreto viaja solo con el reloj andando y a los celulares: se muestra solo a quien actúa. shortcut: sala pública, quien abra las herramientas del navegador puede leerlo; cifrar por celular si importa.
   const g = q && S.mg && open && isTurn(q.type) ? { ...S.mg, n: q.list.length, ve: GAMES[q.type].ve, pts: gamePts(S), item: S.mg.on && GAMES[q.type].ve !== 'host' ? q.list[S.mg.i] : null } : null;
   const { phase, gameId, teams, players, effects, selected, buzz, failed, pick, dice, hint, notes, lastScore, event, timer, qPhase, room, race } = S;
-  return { phase, gameId, teams, players, effects, selected, buzz, failed, pick, dice, hint, notes: (notes || []).slice(-6), lastScore, event, timer, qPhase, room, race, tv: S.tvOff || {}, mj: open ? grupo.vista(S) : null, q: pq, mg: g, now,
+  return { ver: VER, phase, gameId, teams, players, effects, selected, buzz, failed, pick, dice, hint, notes: (notes || []).slice(-6), lastScore, event, timer, qPhase, room, race, tv: S.tvOff || {}, mj: open ? grupo.vista(S) : null, q: pq, mg: g, now,
     guess: q?.type === 'precio' && open ? (S.guess || []).map(x => rev ? x : { ti: x.ti, id: x.id }) : [], stats: phase === 'end' ? stats(S) : null,
     pts: q ? (S.pts && S.pts.qi === S.qi ? S.pts.n : S.diff) : null };
 }

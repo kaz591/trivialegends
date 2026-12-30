@@ -37,8 +37,8 @@ for n in PROPIOS.values():
     pos = ''.join(f'{100 * i / N:.4f}%{{background-position:{100 * (i % COLS) / (COLS - 1):g}% {100 * (i // COLS) / (filas - 1):g}%}}' for i in range(N))
     num = ''.join(f'{100 * i / N:.4f}%{{transform:translate({100 * A[0, 2] / w:.2f}cqw,{100 * A[1, 2] / w:.2f}cqw) matrix({A[0, 0]:.4f},{A[1, 0]:.4f},{A[0, 1]:.4f},{A[1, 1]:.4f},0,0)}}' for i, (A, w) in enumerate(mueve(f)))
     css += [f'@keyframes tela-{n}{{{pos}}}', f'@keyframes num-{n}{{{num}}}']; print(n, f.shape, ms, 'ms')
-css += [f'.banner{{container-type:inline-size;--ms:{ms}ms;--n:num-fenix}}', f'.banner::before{{background:0 0/{COLS * 100}% {filas * 100}% no-repeat;animation:tela-fenix var(--ms) step-end var(--t,0s) infinite}}',
-        '.banner .pt{width:fit-content;animation:var(--n) var(--ms) step-end var(--t,0s) infinite}']
+css += [f'.banner{{container-type:inline-size;--ms:{ms}ms;--n:num-fenix}}', f'.banner::before{{background:0 0/{COLS * 100}% {filas * 100}% no-repeat;animation:tela-fenix var(--ms) step-end infinite}}',
+        '.banner .pt{width:fit-content;animation:var(--n) var(--ms) step-end infinite}']
 for c in COLORES:
     n = PROPIOS.get(c); f = telas[n or 'fenix'][0]; nombre = f'estandarte-{n or c}'; hoja(f if n else tine(f, c), nombre)
     s = f'.banner[style*="#{c}"]'; css.append(f'{s}::before{{background-image:url(../img/{nombre}.webp){";animation-name:tela-dragones" if n == "dragones" else ""}}}' + (f'{s}{{--n:num-dragones}}' if n == 'dragones' else ''))
