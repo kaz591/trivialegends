@@ -98,3 +98,5 @@ test('rescate: a las 2 erradas el host aprueba un mini juego solo para ese equip
   assert.ok(!JSON.stringify(E.publicView(S)).includes('rescate')); g.h('propNew', { id: res()[0].id }); assert.equal(res()[0].q.type, 'imita'); const n = S.queue.length; g.h('propOk', { id: res()[0].id }); assert.equal(res().length, 0); assert.equal(S.queue.length, n + 1);
   g.h('next'); assert.equal(E.publicView(S).q.para, 1); g.h('showQ'); assert.equal(S.mg.ti, 1); assert.equal(S.miss[1], 0);
   g.h('swap', { qid: E.curQ(S).id, q: g.C.reto() }); g.h('showQ'); assert.equal(S.mg.ti, 1); });
+test('index.html pide todos los archivos con la versión del motor', async () => { const { readFileSync, readdirSync } = await import('node:fs'), h = readFileSync('index.html', 'utf8'), m = JSON.parse(h.match(/<script type="importmap">(.*)<\/script>/)[1]).imports;
+  assert.deepEqual(m, Object.fromEntries(readdirSync('js').filter(f => f !== 'main.js').map(f => [`./js/${f}`, `./js/${f}?v=${E.VER}`]))); for (const f of ['css/app.css', 'css/estandartes.css', 'js/main.js']) assert.ok(h.includes(`"${f}?v=${E.VER}"`), f); });

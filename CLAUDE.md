@@ -11,7 +11,7 @@ Especificación completa de producto: `docs/SPEC.md`. Léela antes de cambiar co
 ## Comandos
 - `npm run dev` y abrir http://localhost:8080
 - `npm test` prueba motor e IA. Obligatorio antes de cada commit.
-- Antes de publicar, sube `VER` en `js/engine.js` (`AAAA-MM-DD.n`): TV y celulares con la versión vieja se recargan solos.
+- Antes de publicar: `npm run version`. Cambia la dirección de cada archivo (`?v=`) para que la caché no mezcle versiones, y TV y celulares abiertos se recargan solos. Módulo nuevo en `js/`: también correrlo.
 - `npm install`, luego `npm run rtdb` + `npm run dev` + `npm run e2e`: partida completa con 5 navegadores y revisión a 1440, 1280x720 y 390 px (pide Python con Playwright; `CANAL=chrome` usa el Chrome instalado).
 - `npm run rules` publica reglas de Firebase (pide `npx firebase-tools login`).
 

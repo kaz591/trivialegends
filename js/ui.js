@@ -41,9 +41,5 @@ export function runDice(done) { for (const el of document.querySelectorAll('[dat
 export const landed = id => spun.has(id);
 export async function wake() { try { await navigator.wakeLock?.request('screen'); } catch { /* batería baja */ } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && document.body.dataset.mode !== 'host') wake(); });
-// Pestaña abierta desde antes de publicar: si el host ya tiene versión más nueva, baja los archivos y recarga. Una vez por minuto como máximo.
-export function alDia(ver) {
-  if (!ver || ver <= VER || Date.now() - (+sessionStorage.tol_ver || 0) < 60000) return; sessionStorage.tol_ver = Date.now();
-  const l = performance.getEntriesByType('resource').map(r => r.name).filter(u => u.startsWith(location.origin) && /\.(js|css)(\?|$)/.test(u));
-  Promise.allSettled(l.map(u => fetch(u, { cache: 'reload' }))).then(() => location.reload());
-}
+// Pestaña abierta desde antes de publicar: si el host ya tiene versión más nueva, se actualiza sola.
+export function alDia(ver) { if (ver > VER) window.refresca?.(); }

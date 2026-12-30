@@ -113,3 +113,4 @@ Estado siempre visible. Si Firebase bloquea, la app dice la causa y cómo arregl
 ## Aciertos en la TV y versión
 - 100 personas dijeron: cada acierto o fallo sale en grande 2 s en la TV y queda en el tablero.
 - `publicView().ver`: TV y celulares con versión anterior bajan los archivos y recargan solos (`alDia`).
+- Cada archivo se pide con `?v=VER` (import map en `index.html`). Si la caché mezcla versiones, `refresca()` baja todo y recarga, una vez por minuto como máximo.

@@ -1,6 +1,7 @@
 {
   "name": "trivialegends", "private": true, "type": "module",
   "scripts": {
+    "version": "node tools/version.mjs",
     "dev": "node tools/servir.mjs",
     "test": "node --test tests/engine.test.mjs tests/ai.test.mjs",
     "rtdb": "node tests/e2e/rtdb.cjs database.rules.json",

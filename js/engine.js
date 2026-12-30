@@ -11,7 +11,7 @@ export const TEAM_DEFS = [
   { name: 'Los Grifos', color: '#74b4f2', crest: 'grifo' },
   { name: 'Los Basiliscos', color: '#bd9bf5', crest: 'basilisco' },
 ];
-export const VER = '2026-12-30.1'; // subirla en cada publicación: TV y celulares abiertos se actualizan solos
+export const VER = '2026-12-30.11'; // la sube `npm run version` antes de publicar; TV y celulares abiertos se actualizan solos
 export const COLORS = ['#e6b54a', '#ee6b52', '#74b4f2', '#bd9bf5', '#a8d15c', '#f291b8', '#5fd0c5', '#e9e2d0'];
 export const Q_TYPES = {
   multiple: 'Selección múltiple', truefalse: 'Verdadero o falso', order: 'Ordenar', multianswer: 'Varias correctas',
