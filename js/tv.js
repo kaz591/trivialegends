@@ -1,7 +1,8 @@
 import { canBuzz, targetName, leftText } from './engine.js';
+import { cop } from './engine.js';
 import { GAMES } from './games.js';
 import { openRoom, cleanCode } from './net.js';
-import { $, esc, nl, put, qr, link, crest, cardFace, until, now, setSkew, ic, d20, runDice, landed, wake, raceText, title, STATUS } from './ui.js';
+import { $, esc, nl, put, qr, link, crest, cardFace, until, now, setSkew, ic, d20, runDice, landed, wake, raceText, insightList, title, STATUS } from './ui.js';
 const room = cleanCode(new URLSearchParams(location.search).get('room')); let S = null, status = 'connecting', seenEv, seenScore, showEv = null, goal = null; const L = 'ABCDEF';
 export function start() {
   if (!room) { put('#app', '<div class="center"><h1>Falta la sala</h1><p>Abre la TV con el botón TV del host.</p></div>'); return; }
@@ -20,7 +21,7 @@ const ban = ti => { const t = S.teams[ti]; if (!t) return ''; const max = Math.m
 function render() {
   if (!S || S.phase === 'setup') return put('#app', `<div class="center">${title('Crónica del saber', 'h1')}<p>${S ? 'Host arma los equipos.' : status === 'denied' ? 'Firebase bloquea la sala. Mira Conexión en la pantalla del host.' : status === 'offline' ? 'Sin conexión. Reintentando.' : `Buscando sala ${esc(room)}`}</p></div>`);
   if (S.phase === 'lobby') put('#app', `<div class="tvlobby">${qr(link('player', room))}<div><h1>Escanea y elige tu equipo</h1><p class="code" style="margin-top:2vh">${esc(room)}</p><div class="teams">${S.teams.map((t, ti) => `<div class="banner" ${css(t)}><span class="nm">${crest(t, 28)}${esc(t.name)}</span><ul>${S.players.filter(p => p.ti === ti && p.dev).map(p => `<li>${esc(p.name)}</li>`).join('') || '<li>Sin jugadores aún</li>'}</ul></div>`).join('')}</div></div></div>`);
-  else if (S.phase === 'end') { const r = [...S.teams].sort((a, b) => b.score - a.score), mvp = [...S.players].sort((a, b) => b.correct - a.correct)[0]; put('#app', `<div class="podium" style="min-height:100dvh;align-content:center;max-width:80vw"><h1 style="font-size:6vw">${r[1] && r[0].score === r[1].score ? 'Empate en la cima' : `Victoria de ${esc(r[0].name)}`}</h1><div class="teams">${r.map((t, i) => `<div class="banner ${i ? '' : 'lead'}" ${css(t)}><span class="nm">${crest(t, 28)}${esc(t.name)}</span><span class="pt">${t.score}</span></div>`).join('')}</div>${mvp?.correct ? `<h2>Mejor guerrero: ${esc(mvp.name)}</h2>` : ''}</div>`); }
+  else if (S.phase === 'end') { const r = [...S.teams].sort((a, b) => b.score - a.score), mvp = [...S.players].sort((a, b) => b.correct - a.correct)[0]; put('#app', `<div class="podium" style="min-height:100dvh;align-content:center;max-width:80vw"><h1 style="font-size:6vw">${r[1] && r[0].score === r[1].score ? 'Empate en la cima' : `Victoria de ${esc(r[0].name)}`}</h1><div class="teams">${r.map((t, i) => `<div class="banner ${i ? '' : 'lead'}" ${css(t)}><span class="nm">${crest(t, 28)}${esc(t.name)}</span><span class="pt">${t.score}</span></div>`).join('')}</div>${mvp?.correct ? `<h2>Mejor guerrero: ${esc(mvp.name)}</h2>` : ''}${insightList((S.stats?.insights || []).slice(0, 6))}</div>`); }
   else {
     if (!$('.tv')) { $('#app')._h = null; $('#app').innerHTML = '<div class="tv"><div class="sidebar" id="tl"></div><main class="mid" id="mid"></main><div class="sidebar" id="tr"></div></div>'; }
     put('#tl', ban(0) + ban(2)); put('#tr', ban(1) + ban(3)); if (put('#mid', mid())) fit();
@@ -45,6 +46,7 @@ function mid() {
     if (S.timer) h += `<div class="count" style="color:#8b1a10;text-shadow:none" data-count="${S.timer.until}"></div>`;
     if (q.left) h += `<ul class="opts">${q.left.map((x, i) => `<li><b>${i + 1}</b>${esc(x)}</li><li><b>${L[i]}</b>${esc(q.right[i])}</li>`).join('')}</ul>`;
     else if (q.options && !(q.answer && q.type === 'order')) h += `<ul class="opts ${q.type === 'order' ? 'one' : ''}">${q.options.map((o, i) => `<li class="${q.gone.includes(i) ? 'gone' : ''} ${q.ok?.includes(i) ? 'right' : ''}"><b>${q.type === 'truefalse' ? 'VF'[i] : L[i]}</b>${esc(o)}</li>`).join('')}</ul>`;
+    if (q.type === 'precio') h += q.answer ? `<ul class="opts">${[...S.guess].sort((a, b) => a.v - b.v).slice(0, 12).map(g => `<li class="${g.win ? 'right' : ''}"><b>${g.win ? '🏆' : '$'}</b>${esc(targetName(S, g))}: ${cop(g.v)}</li>`).join('')}</ul>` : `<p><b>${S.guess.length} ${S.guess.length === 1 ? 'precio recibido' : 'precios recibidos'}</b></p>`;
     if (S.hint) h += `<div class="hint"><b>Pista. </b>${esc(S.hint)}</div>`;
     if (q.answer && !q.ok) h += `<div class="ans">${nl(q.answer)}</div>`;
     h += '</section>';

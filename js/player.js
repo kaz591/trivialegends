@@ -1,4 +1,5 @@
 import { byDev, canBuzz, targetKinds, needsTarget, targetName, effectsOn, player } from './engine.js';
+import { cop, price } from './engine.js';
 import { GAMES } from './games.js';
 import { openRoom, cleanCode } from './net.js';
 import { $, esc, put, toast, bind, modal, closeModal, modalId, crest, cardFace, effChip, effSentence, until, now, setSkew, ic, d20, runDice, landed, wake, title, STATUS } from './ui.js';
@@ -7,7 +8,7 @@ const ls = { get: k => { try { return localStorage.getItem(k); } catch { return 
 const params = new URLSearchParams(location.search);
 // ?dev= permite varios jugadores en un mismo navegador al probar
 const dev = params.get('dev') || ls.get('tol_dev') || (() => { const d = [...crypto.getRandomValues(new Uint32Array(3))].map(n => n.toString(36)).join(''); ls.set('tol_dev', d); return d; })();
-let room = cleanCode(params.get('room')), net, S = null, status = 'connecting', me = null, ti = null, name = ls.get('tol_name') || '', slot = null, joining = false, err = '', prev = null, game = null, notes = new Set(), sheets = [], used = new Set(), slow = false, bye = 0;
+let room = cleanCode(params.get('room')), net, S = null, status = 'connecting', me = null, ti = null, name = ls.get('tol_name') || '', slot = null, joining = false, err = '', prev = null, game = null, notes = new Set(), sheets = [], used = new Set(), guess = '', guessQ = null, slow = false, bye = 0;
 export function start() { bind(acts); if (room) connect(); render(); }
 function connect() { net?.close(); S = null; slow = false; status = 'connecting'; net = openRoom(room, { role: 'player', dev, onState, onStatus: s => { status = s; render(); } }); setTimeout(() => { if (!S) { slow = true; render(); } }, 6000); }
 const send = (t, a = {}) => net.send({ ...a, t, g: S?.gameId });
@@ -21,11 +22,12 @@ function onState(s) {
 const mine = () => [...effectsOn(S, { ti: me.ti, id: me.id }), ...effectsOn(S, { ti: me.ti })];
 // Compara con lo anterior: carta nueva, aflicción nueva, dado, timbre. Salen a pantalla completa.
 function diff() {
-  const fx = mine(), hand = [...me.hand, ...S.teams[me.ti].hand], cur = { fx: new Map(fx.map(e => [e.id, e])), hand: new Set(hand.map(c => c.uid)), buzz: canBuzz(S, me) && S.buzz.id };
+  const fx = mine(), hand = [...me.hand, ...S.teams[me.ti].hand], cur = { fx: new Map(fx.map(e => [e.id, e])), hand: new Set(hand.map(c => c.uid)), buzz: canBuzz(S, me) && S.buzz.id, mis: me.mis?.uid };
   if (prev) {
     for (const e of fx) { const o = prev.fx.get(e.id); if ((!o && !e.pending) || (o?.pending && !e.pending)) { sheets.push({ k: 'fx', id: e.id }); navigator.vibrate?.(e.good ? 80 : [120, 60, 120]); } }
     for (const c of hand) if (!prev.hand.has(c.uid) && !used.has(c.uid)) { sheets.push({ k: 'card', uid: c.uid }); navigator.vibrate?.(60); }
     for (const [id, e] of prev.fx) if (!cur.fx.has(id)) toast(`Terminó ${e.name}`);
+    if (cur.mis && cur.mis !== prev.mis) { sheets.push({ k: 'mis' }); navigator.vibrate?.([60, 40, 60]); }
     if (cur.buzz && cur.buzz !== prev.buzz) navigator.vibrate?.(200);
   }
   for (const n of S.notes || []) if (!notes.has(n.id)) { notes.add(n.id); if (prev && n.to && (n.to.id ? n.to.id === me.id : n.to.ti === me.ti)) sheets.push({ k: 'note', n }); }
@@ -47,20 +49,28 @@ function gameView() {
   const t = S.teams[me.ti], fx = mine(), sent = S.effects.filter(e => !e.good && e.from && (e.from.id ? e.from.id === me.id : e.from.ti === me.ti) && !fx.includes(e)), f = S.buzz.first; let mid;
   if (S.phase === 'end') { const r = [...S.teams].sort((a, b) => b.score - a.score); mid = `<div class="wait ${r[0] === t ? 'win' : ''}">${r[0] === t ? 'Ganaron la partida' : `Victoria de ${esc(r[0].name)}`}</div>`; }
   else if (S.mg && S.qPhase === 'question') mid = juego(S.mg);
+  else if (S.q?.type === 'precio' && S.qPhase === 'question') mid = precio();
   else if (canBuzz(S, me)) mid = `<button class="dome" data-act="buzz">${ic('bell', 44)}Timbrar</button>`;
   else if (f?.id === me.id) mid = '<div class="wait win">Tienes la palabra. Responde.</div>';
   else if (f) mid = `<div class="wait">${esc(f.id ? targetName(S, f) : S.teams[f.ti].name)} timbró primero</div>`;
   else mid = `<div class="wait">${S.phase === 'lobby' ? 'Ya estás dentro. Espera el inicio.' : S.buzz.open ? 'Esta ronda no participas' : 'Mira la TV. El timbre sale aquí.'}</div>`;
-  const mini = c => `<button class="mini t-${c.type}" data-act="open" data-uid="${c.uid}" data-k="${c.uid}" ${used.has(c.uid) ? 'disabled style="opacity:.5"' : ''}><span aria-hidden="true">${esc(c.icon)}</span><span class="grow">${esc(c.name)}</span>${used.has(c.uid) ? 'Usando' : ic('next', 18)}</button>`;
+  const mini = c => `<button class="mini t-${c.type}" data-act="open" data-uid="${c.uid}" data-k="${c.uid}" ${used.has(c.uid) ? 'disabled style="opacity:.5"' : ''}><span aria-hidden="true">${esc(c.icon)}</span><span class="grow">${esc(c.name)}${c.secret ? ' 🤫' : ''}</span>${used.has(c.uid) ? 'Usando' : ic('next', 18)}</button>`;
   const hand = (title, l, empty) => `<section class="sec"><h2>${title}</h2><div class="hand">${l.map(mini).join('') || `<p class="muted">${empty}</p>`}</div></section>`;
   return `<div class="ph"><div class="banner" ${css(t)}><span><span class="nm">${crest(t)}${esc(t.name)}</span><b style="font-size:20px">${esc(me.name)}</b></span><span class="pt" aria-label="${t.score} puntos">${t.score}</span></div>
   <p class="st ${status === 'online' ? '' : status === 'connecting' ? 'connecting' : 'off'}">${ic(STATUS[status][1], 18)}${STATUS[status][0]}</p>
   ${fx.length ? `<div class="row" aria-label="Efectos sobre ti">${fx.map(e => effChip(S, e)).join('')}</div>` : ''}
   <div class="foes">${S.teams.map((x, i) => i === me.ti ? '' : `<span ${css(x)}>${crest(x, 18)}${esc(x.name)}<b>${x.score}</b></span>`).join('')}</div>${mid}
+  ${me.mis && S.phase === 'play' ? `<button class="mini mision" data-act="mis" data-k="mis"><span aria-hidden="true">📜</span><span class="grow">Misión secreta. Tócala a solas</span>${me.mis.claim ? 'En revisión' : `+${me.mis.pts}`}</button>` : ''}
   ${hand('Mis cartas', me.hand, 'Dos aciertos tuyos dan una carta.')}${t.hand.length ? hand(`Cartas de ${esc(t.name)}`, t.hand, '') : ''}
   ${sent.length ? `<section class="sec"><h2>Tus cartas problema en juego</h2>${sent.map(e => `<div>${effSentence(S, e)}, <span${until(e)}>${leftText(e, now())}</span></div>`).join('')}</section>` : ''}
   <button class="btn quiet" data-act="leave">Salir de la sala</button></div>`;
 }
+function precio() {
+  if (guessQ !== S.q.id) { guessQ = S.q.id; guess = ''; }
+  const ya = S.guess.some(g => g.id === me.id), clock = S.timer ? `<div class="count" data-count="${S.timer.until}"></div>` : '';
+  return `<form class="wait win" data-submit="guess"><h2>${GAMES.precio.icon} ${GAMES.precio.name}</h2>${clock}<p>${esc(S.q.text)}</p><label>Tu precio en pesos<input inputmode="numeric" name="v" data-input="guess" data-k="guess" value="${esc(guess)}" placeholder="$" maxlength="13" autocomplete="off" required style="min-height:56px;font-size:26px;text-align:center"></label><button class="btn pri big wide">${ya ? 'Cambiar mi precio' : 'Enviar precio'}</button>${ya ? '<p>Enviado. Puedes cambiarlo hasta que el host cierre.</p>' : ''}</form>`;
+}
+const misSheet = (o = {}) => me.mis && modal(`<h2>📜 Misión secreta</h2><p class="reto">${esc(me.mis.text)}</p><p>Vale <b>${me.mis.pts} puntos</b> para tu equipo. No se la cuentes a nadie: si la revelas, la pierdes y tu equipo pierde 2 puntos.</p>${me.mis.k ? `<p>El juego la cuenta solo. Vas ${me.mis.n} de ${me.mis.goal}.</p>` : me.mis.claim ? '<p>El host la está revisando.</p>' : '<button class="btn ok big wide" data-act="misClaim">¡La cumplí!</button>'}<button class="btn wide" data-act="close">Guardar en secreto</button>`, { id: 'mis', ...o });
 // Solo quien actúa ve el reto. Su equipo y los rivales ven qué les toca hacer.
 function juego(m) {
   const g = GAMES[S.q.type], quien = m.id ? esc(targetName(S, m)) : esc(S.teams[m.ti].name), clock = S.timer ? `<div class="count" data-count="${S.timer.until}"></div>` : '';
@@ -77,8 +87,9 @@ function sheet() {
   if (id.startsWith('o:') && ![...(me?.hand || []), ...(S?.teams?.[me?.ti]?.hand || [])].some(c => 'o:' + c.uid === id)) closeModal();
   if (modalId() || !me) return; const s = sheets.shift(); if (!s) return;
   const nextUp = { soft: false, close: () => setTimeout(render) }, ok = '<button class="btn pri big wide" data-act="close">Entendido</button>';
+  if (s.k === 'mis') return me.mis ? misSheet(nextUp) : sheet();
   if (s.k === 'note') return modal(`<h2><span class="grab" aria-hidden="true">${esc(s.n.icon)}</span> Solo para ustedes</h2><p style="font-size:21px">${esc(s.n.text)}</p>${ok}`, nextUp);
-  if (s.k === 'card') { const c = [...me.hand, ...S.teams[me.ti].hand].find(x => x.uid === s.uid); return c ? modal(`<h2>${me.hand.includes(c) ? 'Carta nueva' : 'Carta para tu equipo'}</h2>${cardFace(c)}${ok}`, nextUp) : sheet(); }
+  if (s.k === 'card') { const c = [...me.hand, ...S.teams[me.ti].hand].find(x => x.uid === s.uid); return c ? modal(`<h2>${me.hand.includes(c) ? 'Carta nueva' : 'Carta para tu equipo'}</h2>${cardFace(c)}${c.secret ? '<p><b>🤫 Es secreta.</b> No la muestres ni la cuentes. Si la revelas, la pierdes.</p>' : ''}${ok}`, nextUp) : sheet(); }
   const e = S.effects.find(x => x.id === s.id); return e ? fxSheet(e, nextUp) : sheet();
 }
 const fxSheet = (e, o = {}) => modal(`<h2>${e.good ? 'Tienes a favor' : e.target.id ? 'Te cayó una carta problema' : 'Carta problema para tu equipo'}</h2>${cardFace({ icon: e.icon, name: e.name, effect: e.text, type: e.good ? 'good' : 'bad', dur: null }).replace(/<footer>.*<\/footer>/, `<footer><span>Dura</span><span${until(e)}>${leftText(e, now())}</span></footer>`)}<p>Enviada por <b>${esc(e.by)}</b>${e.secret ? '. Es secreta: no sale en la TV.' : ''}</p><button class="btn pri big wide" data-act="close">Entendido</button>`, o);
@@ -86,7 +97,8 @@ let waitPick = false;
 function pick(c) { const k = targetKinds(c); waitPick = false; modal(`<h2><span class="grab" aria-hidden="true">${esc(c.icon)}</span> ¿A quién le cae ${esc(c.name)}?</h2><p class="muted">Host también puede elegir. El primero decide.</p>${S.teams.map((t, i) => (k.includes('team') && i !== me.ti ? `<button class="pl" ${css(t)} aria-pressed="true" data-act="hit" data-uid="${c.uid}" data-ti="${i}">${crest(t, 18)}${esc(t.name)}</button>` : '') + (k.includes('player') ? S.players.filter(p => p.ti === i && p.id !== me.id).map(p => `<button class="pl" ${css(t)} data-act="hit" data-uid="${c.uid}" data-ti="${i}" data-id="${p.id}">${esc(p.name)}</button>`).join('') : '')).join('')}<button class="btn quiet" data-act="nopick" data-uid="${c.uid}">Cancelar</button>`, { soft: false, id: 'pick' }); }
 const markUsed = u => { used.add(u); setTimeout(() => { used.delete(u); render(); }, 6000); };
 const acts = {
-  close() { closeModal(); }, code(d, f) { room = cleanCode(f.c.value); if (room.length < 4) return toast('Código incompleto', true), room = ''; history.replaceState(null, '', `?mode=player&room=${room}`); connect(); render(); },
+  close() { closeModal(); }, mis() { misSheet(); }, misClaim() { send('misClaim', { uid: me.mis.uid }); closeModal(); toast('El host decide si la cumpliste'); },
+  guess(d, el) { if (el.name === 'v') { const n = +el.value.replace(/\D/g, ''); el.value = guess = n ? cop(n) : ''; return; } if (!price(guess)) return toast('Escribe un precio en pesos', true); send('guess', { v: guess }); toast(`Enviaste ${guess}`); }, code(d, f) { room = cleanCode(f.c.value); if (room.length < 4) return toast('Código incompleto', true), room = ''; history.replaceState(null, '', `?mode=player&room=${room}`); connect(); render(); },
   recode() { net?.close(); room = ''; S = null; render(); }, team(d) { ti = d.i === '' ? null : +d.i; slot = null; err = ''; render(); }, name(d, el) { name = el.value; }, slot(d) { slot = d.id; const p = player(S, d.id); if (!name.trim()) name = p.name; render(); },
   join(d, f) { name = f.n.value.trim(); if (!name) return; ls.set('tol_name', name); joining = true; err = ''; send('join', { ti, name, slot }); render(); setTimeout(() => { if (joining && !me) { joining = false; err = 'El host no respondió. Revisa que su pantalla siga abierta e intenta otra vez.'; render(); } }, 7000); },
   buzz(d, el) { el.disabled = true; el.innerHTML = 'Enviado'; navigator.vibrate?.(40); send('buzz', { id: S.buzz.id }); },

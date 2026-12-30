@@ -6,7 +6,7 @@ export const $ = (s, r = document) => r.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const nl = s => esc(s).replace(/\n/g, '<br>');
 // Pinta solo si cambió. Conserva foco, scroll y animaciones del resto.
-export function put(sel, html) { const el = typeof sel === 'string' ? $(sel) : sel; if (!el || el._h === html) return false; const a = document.activeElement, k = el.contains(a) && a.dataset?.k; el._h = html; el.innerHTML = html; if (k) $(`[data-k="${CSS.escape(k)}"]`, el)?.focus(); return true; }
+export function put(sel, html) { const el = typeof sel === 'string' ? $(sel) : sel; if (!el || el._h === html) return false; const a = document.activeElement, k = el.contains(a) && a.dataset?.k, at = k && a.selectionStart; el._h = html; el.innerHTML = html; if (k) { const n = $(`[data-k="${CSS.escape(k)}"]`, el); n?.focus(); if (at != null) try { n.setSelectionRange(at, at); } catch { /* sin cursor */ } } return true; }
 export function toast(t, bad) { const d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : ''); d.textContent = t; $('#toasts').append(d); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); setTimeout(() => d.remove(), 4200); }
 // Un solo oyente: <button data-act="x" data-…> llama a acts.x(dataset, el, ev)
 export function bind(acts) {
@@ -25,7 +25,8 @@ export const link = (mode, room) => `${mode === 'player' && window.TOL_ORIGEN ||
 export const crest = (t, s = 22) => `<img class="crest" src="img/${esc(t.crest)}.webp" width="${Math.round(s * 1.6)}" height="${Math.round(s * 1.6)}" alt="">`;
 const candle = '<span class="vela" aria-hidden="true"><i></i></span>';
 export const title = (sub, tag = 'p') => `<div class="titulo">${candle}<div><${tag} class="marca">Trivia of Legends</${tag}><p class="lema">${sub}</p></div>${candle}</div>`;
-export const cardFace = (c, extra = '') => `<article class="card t-${c.type}"><span class="card-ico" aria-hidden="true">${esc(c.icon)}</span><h3>${esc(c.name)}</h3><p>${esc(c.effect)}</p><footer><span>${TYPES[c.type]}</span><span>${durText(c.dur)}</span></footer>${extra}</article>`;
+export const cardFace = (c, extra = '') => `<article class="card t-${c.type}"><span class="card-ico" aria-hidden="true">${esc(c.icon)}</span><h3>${esc(c.name)}</h3><p>${esc(c.effect)}</p><footer><span>${TYPES[c.type]}${c.secret ? ', secreta' : ''}</span><span>${durText(c.dur)}</span></footer>${extra}</article>`;
+export const insightList = l => `<ul class="insights">${l.map(([i, n, t]) => `<li><span class="grab" aria-hidden="true">${i}</span><span><b>${esc(n)}</b><br>${esc(t)}</span></li>`).join('')}</ul>`;
 export const until = e => e.unit === 'minutos' && !e.pending ? ` data-until="${e.until}"` : '';
 export const effChip = (S, e, act = 'effect') => `<button class="chip ${e.good ? 'good' : 'bad'}" data-act="${act}" data-id="${e.id}" data-k="e${e.id}"><span aria-hidden="true">${esc(e.icon)}</span><b>${esc(e.name)}</b><span class="left"${until(e)}>${leftText(e, now())}</span></button>`;
 export const effSentence = (S, e) => `${esc(targetName(S, e.target))} ${e.good ? 'tiene a favor' : 'sufre'} <b>${esc(e.name)}</b>`;
