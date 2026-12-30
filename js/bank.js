@@ -32,7 +32,6 @@ export const BANK = [
   g('imita', 'Animales y cosas', ['Una gallina enojada', 'Una moto que no prende', 'Darth Vader', 'Una olla a presión', 'Un bebé con sueño', 'Un vendedor ambulante']),
   g('dibujo', 'Objetos', ['Bicicleta', 'Cactus', 'Elefante', 'Paraguas', 'Guitarra', 'Castillo']),
   g('tres', 'Vida diaria', ['3 cosas que se pierden en casa', '3 excusas para llegar tarde', '3 cosas que hace una suegra', '3 comidas que manchan', '3 cosas que hay debajo de la cama', '3 palabras que dice un taxista']),
-  g('sino', 'Interrogatorio', ['¿Te bañaste hoy?', '¿Seguro?', '¿Estás nervioso?', '¿Tienes hambre?', '¿Te gusta el karaoke?', '¿Sabes nadar?', '¿Me estás mintiendo?', '¿Ya vas perdiendo?', '¿Has roncado alguna vez?', '¿Quieres que pare?']),
   { tipo: 'emojis', categoria: 'Cine', pregunta: '🦁👑🌅', correcta: 'El Rey León', pista: 'Su historia pasa en la sabana.' },
   { tipo: 'emojis', categoria: 'Cine', pregunta: '🚢🧊💔🎻', correcta: 'Titanic', pista: 'Ganó 11 premios Óscar.' },
   { tipo: 'emojis', categoria: 'Refranes', pregunta: '🐶🗣️🚫🦷', correcta: 'Perro que ladra no muerde', pista: 'Habla de quien amenaza mucho y hace poco.' },

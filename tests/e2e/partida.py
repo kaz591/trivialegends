@@ -52,6 +52,8 @@ with sync_playwright() as pw:
         if tv.locator('.opts.one').count(): tv.screenshot(path=OUT+'t9order.png')
     # recarga host y celular: nada se pierde
     s=h.inner_text('.banner .pt >> nth=0'); h.reload(); h.wait_for_selector('.board'); assert h.inner_text('.banner .pt >> nth=0')==s; c.reload(); c.wait_for_selector('.foes'); h.wait_for_selector('.led.on'); print('OK recargar no pierde partida')
+    # partida guardada con un mini juego que ya no existe: abre como pregunta abierta
+    viejo=h.evaluate("()=>{const k='tol_game_v10',s=localStorage[k],o=JSON.parse(s);Object.assign(o.queue[o.qi],{type:'sino',options:null,answer:null});localStorage[k]=JSON.stringify(o);return s}"); h.reload(); h.wait_for_selector('.leaf >> text=Abierta'); h.evaluate("s=>{localStorage.tol_game_v10=s}",viejo); h.reload(); h.wait_for_selector('.led.on'); print('OK mini juego retirado')
     # celular bloqueado / kick
     h.click('#side >> text=Toto'); h.click('text=Sacar de la partida'); ph['Toto'].wait_for_selector('text=Elige tu equipo'); print('OK kick')
     c.screenshot(path=OUT+'p7game.png',full_page=True); h.set_viewport_size({'width':390,'height':844}); h.wait_for_timeout(200); h.screenshot(path=OUT+'6hmob.png'); h.click('.tabs [aria-label=Cartas]'); h.screenshot(path=OUT+'7hmob.png')

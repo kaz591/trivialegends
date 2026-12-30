@@ -22,11 +22,11 @@ with sync_playwright() as pw:
     h.click('text=Empezar partida'); h.click('[data-act=giros]'); assert h.inner_text('[data-submit=gen] .btn.big').strip()=='Usar 1 de reserva'
     def gen(k): h.wait_for_selector('[data-change=gtype]'); h.select_option('[data-change=gtype]',k); h.click('[data-submit=gen] .btn.big'); h.click('text=Revelar pregunta')
     pts=0
-    for k in ('susurro','mime','tabu','tararea','imita','dibujo','tres','sino'):
+    for k in ('susurro','mime','tabu','tararea','imita','dibujo','tres'):
         gen(k); h.click('[data-act=mgWho][data-ti="0"] >> nth=0'); h.click('.leaf .pl:has-text("Ana")'); tv.wait_for_selector('.first:has-text("Ana")')
         if k=='mime': shot('mime-antes')
         h.click('[data-act=mgStart]'); tv.wait_for_selector('.count'); reto=h.evaluate("document.querySelector('.leaf .ans').firstChild.textContent"); a=ph['Ana']; a.wait_for_selector('.wait.win .count')
-        sees=[reto in p.inner_text('body') for p in (a,ph['Leo'],ph['Beto'],tv)]; want={'tres':[0,0,0,1],'sino':[0,0,0,0]}.get(k,[1,0,0,0]); assert sees==[bool(x) for x in want],(k,reto,sees); shot(k)
+        sees=[reto in p.inner_text('body') for p in (a,ph['Leo'],ph['Beto'],tv)]; want={'tres':[0,0,0,1]}.get(k,[1,0,0,0]); assert sees==[bool(x) for x in want],(k,reto,sees); shot(k)
         h.click('[data-act=mgNext][data-ok]'); h.click('[data-act=mgNext]:not([data-ok])'); h.click('[data-act=mgEnd]'); pts+=1; h.wait_for_selector(f'#side .banner .pt >> nth=0'); tv.wait_for_selector('.ans'); assert h.inner_text('#side .banner .pt >> nth=0')==str(pts),k
         print('OK',k,'|',reto)
     shot('fin-turno')

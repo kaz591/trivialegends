@@ -38,8 +38,9 @@ const listos = () => { const l = ve('who') ? champs(S) : []; return l.length ? `
 // Velas del gran salón: cerca, grandes y arriba; lejos, chicas y al fondo. Viven en #ambiente, que nunca se repinta.
 function velas() {
   let x = 7; const r = () => (x = x * 16807 % 2147483647) / 2147483647; // siempre el mismo salón
-  $('#ambiente').insertAdjacentHTML('beforeend', `<div class="cielo"></div><div class="velas">${Array.from({ length: 52 }, (_, i) => { const d = r() ** 1.3, lado = i % 3; // dos de cada tres a los lados: el pergamino tapa el centro
-    const izq = lado === 2 ? 21 + r() * 58 : (lado ? 81 : 0) + r() * 18, top = lado === 2 ? r() * 40 - 1 : 66 - d * 34 - r() * 10; return `<span class="${d > .55 ? 'cerca' : ''}" style="left:${izq.toFixed(1)}%;top:${top.toFixed(1)}%;width:${(.42 + d * 1.25).toFixed(2)}vw;opacity:${(.6 + d * .4).toFixed(2)};animation-duration:${(6 + r() * 6).toFixed(1)}s;animation-delay:-${(r() * 12).toFixed(1)}s"><i style="animation-delay:-${(r() * 2).toFixed(2)}s"></i></span>`; }).join('')}</div>`);
+  $('#ambiente').insertAdjacentHTML('beforeend', `<div class="cielo"></div><div class="velas">${Array.from({ length: 17 }, (_, i) => { // 6 a la izquierda, 6 a la derecha y 5 arriba, una por casilla para que no se amontonen
+    const lado = i < 12, n = lado ? i % 6 : i - 12, d = lado ? [.95, .3, .7, .15, .85, .45][i < 6 ? n : 5 - n] : [.25, .75, .4, .9, .3][n];
+    const izq = lado ? (i < 6 ? 1.5 : 82) + (n % 2) * 8.5 + r() * 5 : 22 + n * 12.5 + r() * 6, top = lado ? 27 + n * 6.6 + r() * 3 : (n % 2 ? -1 : 2) + r() * 4; return `<span class="${d > .55 ? 'cerca' : ''}" style="left:${izq.toFixed(1)}%;top:${top.toFixed(1)}%;width:${(.42 + d * 1.25).toFixed(2)}vw;opacity:${(.6 + d * .4).toFixed(2)};animation-duration:${(6 + r() * 6).toFixed(1)}s;animation-delay:-${(r() * 12).toFixed(1)}s"><i style="animation-delay:-${(r() * 2).toFixed(2)}s"></i></span>`; }).join('')}</div>`);
 }
 function mid() {
   const q = S.q, f = S.buzz.first; let h = '';

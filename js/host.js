@@ -28,7 +28,7 @@ function sync() { store.set(KEY, JSON.stringify(S)); net.publish(E.publicView(S)
 
 export function start() {
   document.addEventListener('pointerdown', grip); bind(acts);
-  try { S = JSON.parse(store.get(KEY)); if (S?.v !== 10) S = null; } catch { S = null; }
+  try { S = JSON.parse(store.get(KEY)); if (S?.v !== 10) S = null; S?.queue?.forEach(q => { if (!E.Q_TYPES[q.type]) { if (E.curQ(S) === q) S.mg = null; q.type = 'open'; q.solution = 'La decide el host'; } }); } catch { S = null; } // tipo desconocido: mini juego retirado con la partida guardada
   if (!S) S = E.newState(roomCode());
   S.tvOff ||= store.json('tol_tv', {});
   ui.read = S.log?.length || 0;

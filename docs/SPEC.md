@@ -28,7 +28,7 @@
 
 ## Mini juegos
 Fiesta tipo Bamboozled: pasan cosas, no solo preguntas. Lista y reglas en `js/games.js`.
-- Por turnos (audífonos locos, mímica, palabra prohibida, tararea, imitador, dibujo a ciegas, tres en diez, ni sí ni no): juega un equipo, rota solo, el host puede cambiar equipo y jugador antes de arrancar. Reloj, varios retos, 1 punto por logrado. El reto secreto lo ven solo el host y el celular de quien actúa, y solo con el reloj andando. Al terminar, todos ven la lista.
+- Por turnos (audífonos locos, mímica, palabra prohibida, tararea, imitador, dibujo a ciegas, tres en diez): juega un equipo, rota solo, el host puede cambiar equipo y jugador antes de arrancar. Reloj, varios retos, 1 punto por logrado. El reto secreto lo ven solo el host y el celular de quien actúa, y solo con el reloj andando. Al terminar, todos ven la lista.
 - Para todos con timbre: descifra los emojis, llena la letra, reto en vivo (host da la palabra al ganador).
 - Sorpresas: entre preguntas, 1 de cada 3 veces pasa algo (doble, cartas para todos, rayo, puntos gratis, estatua, dado, impuesto al líder, trueque de cartas). Host las apaga con un botón.
 
