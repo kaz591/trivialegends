@@ -107,6 +107,7 @@ function main() {
       if (q.imageUrl) h += `<img class="pic" src="${esc(q.imageUrl)}" alt="Imagen de la pregunta">`; else if (q.type === 'image') h += `<div class="row"><p class="grow">No hallé imagen. Pega una dirección:</p><input data-change="img" data-id="${q.id}" placeholder="https://" aria-label="Dirección de imagen"></div>`;
       h += options(q, rev);
       if (['audio', 'song', 'letra'].includes(q.type)) h += media(q);
+      if (q.type === 'letra' && !rev) h += `<p><b>${esc(q.expl)}</b> Solo tú ves la canción. La IA a veces confunde letras: si dudas, búscala o regenera.</p>`;
       if (GAMES[q.type]?.secs) h += clockRow(GAMES[q.type].secs);
       if (q.type === 'lightning') h += lightning(q);
       if (S.hint) h += `<div class="hint"><b>Pista. </b>${esc(S.hint)}</div>`;

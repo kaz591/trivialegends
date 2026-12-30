@@ -16,7 +16,8 @@ export async function listModels() {
 }
 const errText = (s, d) => s === 400 && /key/i.test(d?.error?.message || '') || s === 401 || s === 403 ? 'Clave de Gemini inválida. Revísala en Ajustes.' : s === 429 ? 'Gemini sin cuota por ahora. Espera un minuto.' : d?.error?.message || `Error ${s} de Gemini`;
 async function candidates() {
-  const base = [store.get('gemini_model'), 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
+  // El mejor va primero siempre: si un día estuvo saturado, no quedarse para siempre con el de respaldo.
+  const base = ['gemini-flash-latest', store.get('gemini_model'), 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
   if (!known) try { await listModels(); } catch (e) { if (/inválida/.test(e.message)) throw e; }
   const flash = (known || []).filter(m => /flash/.test(m) && !/image|tts|audio|live|embed/.test(m)).sort().reverse();
   return [...new Set([...base, ...flash])].filter(m => m && (!known || known.includes(m))).slice(0, 6);
@@ -65,7 +66,7 @@ export function planBatch({ type = 'random', cat = '', n = 5, rnd = Math.random 
 const askKey = q => (isTurn(q.type) ? q.list.map(x => x.p).join(', ') : q.text).slice(0, 70);
 export async function generate(opts) {
   const plan = planBatch(opts), asked = store.json('trivia_asked_questions', []);
-  const out = await ask(`Crea ${plan.length} preguntas de trivia o mini juegos de fiesta en español neutro. Dificultad ${DIFF[opts.diff] || DIFF[2]}. Datos verificables, una sola respuesta posible.
+  const prompt = `Crea ${plan.length} preguntas de trivia o mini juegos de fiesta en español neutro. Dificultad ${DIFF[opts.diff] || DIFF[2]}. Datos verificables, una sola respuesta posible.
 Juegan amigos y familia de Latinoamérica, de 25 a 70 años y la mayoría cerca de 35, sin especialistas: elige temas que conozca alguien de 35 (también lo popular de los 90 y 2000) sin dejar fuera a los mayores; en anime, videojuegos, series y tecnología solo lo más famoso. Opciones incorrectas creíbles y del mismo tipo que la correcta. Al leer la respuesta deben pensar "casi lo tenía", no "imposible saberlo" ni "era obvio".
 Prohibido que el enunciado, un título o una numeración delaten la respuesta (mal: "¿Cuántos años abarca Cien años de soledad?", ordenar Toy Story 1, 2 y 3). No uses los ejemplos de nivel como preguntas.
 Cada objeto empieza con "revision", escrita antes que lo demás: comprueba el dato (en ordenar, el año o valor de cada elemento, y luego los pones en ese orden; en opciones, si cada una es verdadera o falsa) y estima cuántos de cada 10 la acertarían. Si dudas del dato, si es obvia o si no da el nivel pedido, cámbiala por otra de la misma categoría y el mismo tipo. La pregunta siempre trata de su categoría y nunca menciona estas instrucciones.
@@ -73,8 +74,9 @@ ${plan.some(p => isGame(p.tipo)) ? 'En los mini juegos la categoría es el tema,
 ${plan.map((p, i) => `${i + 1}. tipo "${p.tipo}", categoría "${p.categoria}". Campos: ${FORMAT[p.tipo]}`).join('\n')}
 Toda pregunta lleva además "revision","tipo","categoria","pregunta","explicacion" (1 frase) y "pista": 1 o 2 frases completas que ayudan a deducir. La pista nunca contiene la respuesta, ni palabras de ella, ni sinónimos.
 No repitas: ${asked.join(' | ') || 'nada aún'}
-Responde solo JSON: {"preguntas":[...]}`);
-  const list = (out.preguntas || out || []).map((r, i) => normalizeQuestion({ ...r, tipo: plan[i]?.tipo || r.tipo, categoria: plan[i]?.categoria || r.categoria })).filter(q => q && !asked.includes(askKey(q)));
+Responde solo JSON: {"preguntas":[...]}`;
+  const read = out => [].concat(out?.preguntas || out || []).map((r, i) => normalizeQuestion({ ...r, tipo: plan[i]?.tipo || r.tipo, categoria: plan[i]?.categoria || r.categoria })).filter(q => q && !asked.includes(askKey(q)));
+  let list = read(await ask(prompt)); if (!list.length) list = read(await ask(prompt)); // a veces llega vacía o repetida: un reintento
   if (!list.length) throw new Error('Gemini devolvió preguntas incompletas. Intenta otra vez.');
   store.set('trivia_asked_questions', JSON.stringify([...asked, ...list.map(askKey)].slice(-100)));
   return list;
