@@ -35,7 +35,7 @@ def recorrido(b):
     c.click('.modal .pl[data-act=hit]:not([data-id]) >> nth=0'); c.wait_for_selector('text=Lanzar D20'); tv.set_viewport_size({'width':1280,'height':720}); c.click('text=Lanzar D20'); tv.wait_for_timeout(500); tv.screenshot(path=OUT+'girando.jpg',type='jpeg'); tv.wait_for_selector('.dice-msg.on:has-text("dura")'); tv.wait_for_timeout(700); shot('dado'); h.click('.modal >> text=Cerrar'); shot('evento',['tv'])
     h.click('text=Habilitar timbre'); c.wait_for_selector('.dome'); shot('timbre'); c.click('.dome'); h.wait_for_selector('.first'); shot('palabra'); tv.set_viewport_size({'width':1280,'height':720}); h.click('.first >> text=Correcta >> nth=0'); tv.wait_for_selector('.goal'); tv.wait_for_timeout(600); tv.screenshot(path=OUT+'gol.jpg',type='jpeg'); tv.wait_for_selector('.goal',state='detached'); shot('respuesta',['host','tv'])
     h.click('[aria-label=Ajustes]'); shot('ajustes',['host']); h.click('.modal >> text=Problemas'); h.click('.deck summary >> nth=0'); shot('editor',['host']); h.click('[aria-label=Cerrar]'); h.click('[aria-label^=Registro]'); h.wait_for_selector('.modal >> text=Preguntas jugadas'); shot('registro',['host']); h.click('[aria-label=Cerrar]')
-    h.click('.top [aria-label=Reiniciar]'); h.click('.modal >> text=Terminar partida'); tv.wait_for_selector('.podium'); shot('final')
+    h.click('.top [aria-label=Ajustes]'); h.click('.modal >> text=Terminar partida'); tv.wait_for_selector('.podium'); shot('final')
 with sync_playwright() as pw:
     b=pw.chromium.launch(channel=os.environ.get('CANAL'))
     try: recorrido(b)

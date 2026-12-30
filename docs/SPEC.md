@@ -11,7 +11,7 @@
 3. QR lleva el código. Celular pide equipo, luego nombre.
 4. Puestos nacen "Jugador 1", "Jugador 2". Nombre nuevo reemplaza el primer puesto libre. Sin puestos libres, se suma como jugador extra. También puede elegir puesto libre.
 5. Host recibe aviso con nombre y equipo. Se puede entrar con la partida en marcha.
-6. Host renombra (lápiz junto al nombre, en la sala y jugando) y saca jugadores. Reiniciar partida (flecha circular arriba, o Ajustes, Partida) o Revancha: a cero, con los mismos jugadores, vuelve a la sala. Partida nueva borra a todos.
+6. Host renombra (lápiz junto al nombre, en la sala y jugando) y saca jugadores. Reiniciar partida (Ajustes, Partida) o Revancha: a cero, con los mismos jugadores, vuelve a la sala. Partida nueva borra a todos.
 
 ## Preguntas
 - Host elige cuántas generar (1, 2, 3, 5 o 10; empieza en 1) y qué: mezcla mitad mini juegos, solo mini juegos, solo preguntas o un tipo. Categoría escrita vale solo para la primera; las otras, categorías distintas al azar. Generar con una pregunta en juego suma a la cola.
@@ -42,6 +42,15 @@ Fiesta tipo Bamboozled: pasan cosas, no solo preguntas. Lista y reglas en `js/ga
 - Se ganan acertando una pregunta en Difícil, con Contrato Secreto, con la sorpresa Mensajero nocturno o de mano del host. Una a la vez por jugador. Lista en `js/games.js`.
 - Unas las cuenta el motor; otras las reclama el jugador y las juzga el host. Cumplida: suma puntos y se anuncia. Si la cuenta: la pierde y su equipo pierde 2 puntos, lo marca el host.
 - Solo las ven su dueño y el host.
+
+- Cartas trampa: misión con `k: 'trampa'`. Su dueño la activa desde el celular tocando al rival que cayó; el host confirma y el equipo de ese rival pierde los puntos.
+
+## Campeones
+- En cada equipo responden todos o una persona. Un toque la elige, otro toque vuelve a todos. Sirve en preguntas, mini juegos y precio, y se queda para las siguientes. El duelo la cambia solo por una pregunta. Si el campeón sale, responde todo su equipo.
+
+## TV
+- Ajustes, TV: el host apaga por separado QR, equipos, cartas activas, campeones, opciones, reloj, anuncios, valor, conexión y velas (`S.tvOff`, se guarda en su navegador). En la sala de espera el QR siempre sale; sin conexión, el aviso siempre sale.
+- Velas flotando y cielo (`img/cielo.webp`, hecho con `tools/cielo.py`) viven en `#ambiente`.
 
 ## Estadísticas
 Botón en la barra del host y al final. Por jugador: puntos, aciertos, fallos, puntería, racha, rapidez de timbre, cartas y misiones. Datos curiosos también en la TV al final. Se calculan en `js/stats.js` del historial.

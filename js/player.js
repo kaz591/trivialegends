@@ -49,18 +49,18 @@ function gameView() {
   const t = S.teams[me.ti], fx = mine(), sent = S.effects.filter(e => !e.good && e.from && (e.from.id ? e.from.id === me.id : e.from.ti === me.ti) && !fx.includes(e)), f = S.buzz.first; let mid;
   if (S.phase === 'end') { const r = [...S.teams].sort((a, b) => b.score - a.score); mid = `<div class="wait ${r[0] === t ? 'win' : ''}">${r[0] === t ? 'Ganaron la partida' : `Victoria de ${esc(r[0].name)}`}</div>`; }
   else if (S.mg && S.qPhase === 'question') mid = juego(S.mg);
-  else if (S.q?.type === 'precio' && S.qPhase === 'question') mid = precio();
+  else if (S.q?.type === 'precio' && S.qPhase === 'question' && S.selected.includes(me.id)) mid = precio();
   else if (canBuzz(S, me)) mid = `<button class="dome" data-act="buzz">${ic('bell', 44)}Timbrar</button>`;
   else if (f?.id === me.id) mid = '<div class="wait win">Tienes la palabra. Responde.</div>';
   else if (f) mid = `<div class="wait">${esc(f.id ? targetName(S, f) : S.teams[f.ti].name)} timbró primero</div>`;
-  else mid = `<div class="wait">${S.phase === 'lobby' ? 'Ya estás dentro. Espera el inicio.' : S.buzz.open ? 'Esta ronda no participas' : 'Mira la TV. El timbre sale aquí.'}</div>`;
+  else mid = `<div class="wait">${S.phase === 'lobby' ? 'Ya estás dentro. Espera el inicio.' : S.buzz.open || (S.q?.type === 'precio' && S.qPhase === 'question') ? 'Esta ronda no participas' : 'Mira la TV. El timbre sale aquí.'}</div>`;
   const mini = c => `<button class="mini t-${c.type}" data-act="open" data-uid="${c.uid}" data-k="${c.uid}" ${used.has(c.uid) ? 'disabled style="opacity:.5"' : ''}><span aria-hidden="true">${esc(c.icon)}</span><span class="grow">${esc(c.name)}${c.secret ? ' 🤫' : ''}</span>${used.has(c.uid) ? 'Usando' : ic('next', 18)}</button>`;
   const hand = (title, l, empty) => `<section class="sec"><h2>${title}</h2><div class="hand">${l.map(mini).join('') || `<p class="muted">${empty}</p>`}</div></section>`;
   return `<div class="ph"><div class="banner" ${css(t)}><span><span class="nm">${crest(t)}${esc(t.name)}</span><b style="font-size:20px">${esc(me.name)}</b></span><span class="pt" aria-label="${t.score} puntos">${t.score}</span></div>
   <p class="st ${status === 'online' ? '' : status === 'connecting' ? 'connecting' : 'off'}">${ic(STATUS[status][1], 18)}${STATUS[status][0]}</p>
   ${fx.length ? `<div class="row" aria-label="Efectos sobre ti">${fx.map(e => effChip(S, e)).join('')}</div>` : ''}
   <div class="foes">${S.teams.map((x, i) => i === me.ti ? '' : `<span ${css(x)}>${crest(x, 18)}${esc(x.name)}<b>${x.score}</b></span>`).join('')}</div>${mid}
-  ${me.mis && S.phase === 'play' ? `<button class="mini mision" data-act="mis" data-k="mis"><span aria-hidden="true">📜</span><span class="grow">Misión secreta. Tócala a solas</span>${me.mis.claim ? 'En revisión' : `+${me.mis.pts}`}</button>` : ''}
+  ${me.mis && S.phase === 'play' ? `<button class="mini mision" data-act="mis" data-k="mis"><span aria-hidden="true">📜</span><span class="grow">Carta secreta. Tócala a solas</span>${me.mis.claim ? 'En revisión' : me.mis.k === 'trampa' ? '' : `+${me.mis.pts}`}</button>` : ''}
   ${hand('Mis cartas', me.hand, 'Con dos aciertos puedes ganar una carta.')}${t.hand.length ? hand(`Cartas de ${esc(t.name)}`, t.hand, '') : ''}
   ${sent.length ? `<section class="sec"><h2>Tus cartas problema en juego</h2>${sent.map(e => `<div>${effSentence(S, e)}, <span${until(e)}>${leftText(e, now())}</span></div>`).join('')}</section>` : ''}
   <button class="btn quiet" data-act="leave">Salir de la sala</button></div>`;
@@ -70,7 +70,11 @@ function precio() {
   const ya = S.guess.some(g => g.id === me.id), clock = S.timer ? `<div class="count" data-count="${S.timer.until}"></div>` : '';
   return `<form class="wait win" data-submit="guess"><h2>${GAMES.precio.icon} ${GAMES.precio.name}</h2>${clock}<p>${esc(S.q.text)}</p><label>Tu precio en pesos<input inputmode="numeric" name="v" data-input="guess" data-k="guess" value="${esc(guess)}" placeholder="$" maxlength="13" autocomplete="off" required style="min-height:56px;font-size:26px;text-align:center"></label><button class="btn pri big wide">${ya ? 'Cambiar mi precio' : 'Enviar precio'}</button>${ya ? '<p>Enviado. Puedes cambiarlo hasta que el host cierre.</p>' : ''}</form>`;
 }
-const misSheet = (o = {}) => me.mis && modal(`<h2>📜 Misión secreta</h2><p class="reto">${esc(me.mis.text)}</p><p>Vale <b>${me.mis.pts} puntos</b> para tu equipo. No se la cuentes a nadie: si la revelas, la pierdes y tu equipo pierde 2 puntos.</p>${me.mis.k ? `<p>El juego la cuenta solo. Vas ${me.mis.n} de ${me.mis.goal}.</p>` : me.mis.claim ? '<p>El host la está revisando.</p>' : '<button class="btn ok big wide" data-act="misClaim">¡La cumplí!</button>'}<button class="btn wide" data-act="close">Guardar en secreto</button>`, { id: 'mis', ...o });
+const misSheet = (o = {}) => {
+  const m = me.mis, tr = m?.k === 'trampa'; if (!m) return;
+  const como = m.claim ? '<p>El host la está revisando.</p>' : tr ? `<p><b>¿Ya cayó alguien? Toca quién:</b></p><div class="row">${S.players.filter(p => p.ti !== me.ti).map(p => `<button class="pl" style="--c:${esc(S.teams[p.ti].color)}" data-act="misClaim" data-id="${p.id}">${esc(p.name)}</button>`).join('')}</div>` : m.k ? `<p>El juego la cuenta solo. Vas ${m.n} de ${m.goal}.</p>` : '<button class="btn ok big wide" data-act="misClaim">¡La cumplí!</button>';
+  modal(`<h2>${tr ? '🪤 Carta trampa' : '📜 Misión secreta'}</h2><p class="reto">${esc(m.text)}</p><p>${tr ? `Cuando pase, actívala: su equipo pierde <b>${m.pts} ${m.pts === 1 ? 'punto' : 'puntos'}</b>.` : `Vale <b>${m.pts} puntos</b> para tu equipo.`} No se la cuentes a nadie: si la revelas, la pierdes y tu equipo pierde 2 puntos.</p>${como}<button class="btn wide" data-act="close">Guardar en secreto</button>`, { id: 'mis', ...o });
+};
 // Solo quien actúa ve el reto. Su equipo y los rivales ven qué les toca hacer.
 function juego(m) {
   const g = GAMES[S.q.type], quien = m.id ? esc(targetName(S, m)) : esc(S.teams[m.ti].name), clock = S.timer ? `<div class="count" data-count="${S.timer.until}"></div>` : '';
@@ -97,7 +101,7 @@ let waitPick = false;
 function pick(c) { const k = targetKinds(c); waitPick = false; modal(`<h2><span class="grab" aria-hidden="true">${esc(c.icon)}</span> ¿A quién le cae ${esc(c.name)}?</h2><p class="muted">Host también puede elegir. El primero decide.</p>${S.teams.map((t, i) => (k.includes('team') && i !== me.ti ? `<button class="pl" ${css(t)} aria-pressed="true" data-act="hit" data-uid="${c.uid}" data-ti="${i}">${crest(t, 18)}${esc(t.name)}</button>` : '') + (k.includes('player') ? S.players.filter(p => p.ti === i && p.id !== me.id).map(p => `<button class="pl" ${css(t)} data-act="hit" data-uid="${c.uid}" data-ti="${i}" data-id="${p.id}">${esc(p.name)}</button>`).join('') : '')).join('')}<button class="btn quiet" data-act="nopick" data-uid="${c.uid}">Cancelar</button>`, { soft: false, id: 'pick' }); }
 const markUsed = u => { used.add(u); setTimeout(() => { used.delete(u); render(); }, 6000); };
 const acts = {
-  close() { closeModal(); }, mis() { misSheet(); }, misClaim() { send('misClaim', { uid: me.mis.uid }); closeModal(); toast('El host decide si la cumpliste'); },
+  close() { closeModal(); }, mis() { misSheet(); }, misClaim(d) { send('misClaim', { uid: me.mis.uid, target: d.id ? { id: d.id } : null }); closeModal(); toast('El host la revisa'); },
   guess(d, el) { if (el.name === 'v') { const n = +el.value.replace(/\D/g, ''); el.value = guess = n ? cop(n) : ''; return; } if (!price(guess)) return toast('Escribe un precio en pesos', true); send('guess', { v: guess }); toast(`Enviaste ${guess}`); }, code(d, f) { room = cleanCode(f.c.value); if (room.length < 4) return toast('Código incompleto', true), room = ''; history.replaceState(null, '', `?mode=player&room=${room}`); connect(); render(); },
   recode() { net?.close(); room = ''; S = null; render(); }, team(d) { ti = d.i === '' ? null : +d.i; slot = null; err = ''; render(); }, name(d, el) { name = el.value; }, slot(d) { slot = d.id; const p = player(S, d.id); if (!name.trim()) name = p.name; render(); },
   join(d, f) { name = f.n.value.trim(); if (!name) return; ls.set('tol_name', name); joining = true; err = ''; send('join', { ti, name, slot }); render(); setTimeout(() => { if (joining && !me) { joining = false; err = 'El host no respondió. Revisa que su pantalla siga abierta e intenta otra vez.'; render(); } }, 7000); },
