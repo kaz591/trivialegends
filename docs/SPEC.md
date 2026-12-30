@@ -24,19 +24,20 @@
 - Sin clave de IA: banco de reserva. No repetir las últimas 100. Host puede escribir preguntas.
 
 ## Timbre
-- Host elige participantes y habilita. Solo ellos ven botón rojo grande estilo caricatura.
+- Host elige participantes y habilita. Solo ellos ven un botón rojo grande: gema de rubí en aro de bronce, realista.
 - Primero en tocar tiene la palabra. Host y TV muestran nombre y equipo con brillo.
+- Empate: Timbre VIP gana si toca hasta medio segundo después del primero.
 - No vence solo. Se reinicia al pasar de pregunta. Si falla, los otros equipos pueden robar.
 
 ## Puntos
 - Fácil 1, media 2, difícil 3. Botones + y − por equipo. TV anima quién ganó puntos.
-- Cada 2 aciertos de un jugador: carta de guerrero. Al cruzar múltiplos de 5: líder único recibe maldición, si no lidera recibe bendición.
+- Cada 2 aciertos de un jugador: carta de guerrero. Al cruzar múltiplos de 5: líder único recibe maldición, si no lidera recibe bendición. Cuenta con aciertos, relámpago y cartas de puntos; el ajuste manual del host no.
 
 ## Cartas
 - Tipos: maldición, bendición, guerrero, dado. Manos de equipo y de jugador, máximo 10.
 - Al dar o usar una carta, desaparece o aparece al instante en host y celular, sin abrir ni cerrar nada.
 - Celular: carta nueva sale a pantalla completa. Tocar carta muestra detalle y "Usar carta".
-- Usarla ejecuta su efecto de verdad (lista en `ACTIONS`). Si no puede aplicarse, vuelve a la mano.
+- Usarla ejecuta su efecto de verdad (lista en `ACTIONS`). Si no puede aplicarse, vuelve a la mano. Decreto del Dragón lleva la cuenta de aciertos y anuncia quién gana la ronda.
 - Con objetivo: jugador y host pueden elegir; el primero decide.
 - Editor: icono, nombre, texto, acción, objetivo (equipo, jugador, ambos), duración en preguntas o minutos, fija o por D20.
 - IA lee solo cartas sin acción, una vez, y guarda el resultado.

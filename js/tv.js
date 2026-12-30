@@ -1,6 +1,6 @@
 import { canBuzz, targetName, leftText } from './engine.js';
 import { openRoom, cleanCode } from './net.js';
-import { $, esc, nl, put, qr, link, crest, cardFace, until, now, setSkew, ic, d20, runDice, landed, wake, raceText, STATUS } from './ui.js';
+import { $, esc, nl, put, qr, link, crest, cardFace, until, now, setSkew, ic, d20, runDice, landed, wake, raceText, title, STATUS } from './ui.js';
 const room = cleanCode(new URLSearchParams(location.search).get('room')); let S = null, status = 'connecting', seenEv, seenScore, showEv = null, goal = null; const L = 'ABCDEF';
 export function start() {
   if (!room) { put('#app', '<div class="center"><h1>Falta la sala</h1><p>Abre la TV con el botón TV del host.</p></div>'); return; }
@@ -17,7 +17,7 @@ const css = t => `style="--c:${esc(t.color)}"`;
 const fx = (ti) => S.effects.filter(e => e.target.ti === ti).map(e => `<div class="${e.good ? 'good' : ''}"><span aria-hidden="true">${esc(e.icon)}</span><span>${esc(e.name)}${e.target.id ? ` <b>${esc(targetName(S, e.target))}</b>` : ''}</span><span class="left"${until(e)}>${leftText(e, now())}</span></div>`).join('');
 const ban = ti => { const t = S.teams[ti]; if (!t) return ''; const max = Math.max(...S.teams.map(x => x.score)); return `<div class="tm"><div class="banner ${t.score && t.score === max ? 'lead' : ''}" ${css(t)}><span class="nm">${crest(t, 26)}${esc(t.name)}</span><span class="pt">${t.score}</span></div><div class="efs">${fx(ti)}</div></div>`; };
 function render() {
-  if (!S || S.phase === 'setup') return put('#app', `<div class="center"><h1>Trivia of Legends</h1><p>${S ? 'Host arma los equipos.' : status === 'denied' ? 'Firebase bloquea la sala. Mira Conexión en la pantalla del host.' : status === 'offline' ? 'Sin conexión. Reintentando.' : `Buscando sala ${esc(room)}`}</p></div>`);
+  if (!S || S.phase === 'setup') return put('#app', `<div class="center">${title('Crónica del saber', 'h1')}<p>${S ? 'Host arma los equipos.' : status === 'denied' ? 'Firebase bloquea la sala. Mira Conexión en la pantalla del host.' : status === 'offline' ? 'Sin conexión. Reintentando.' : `Buscando sala ${esc(room)}`}</p></div>`);
   if (S.phase === 'lobby') put('#app', `<div class="tvlobby">${qr(link('player', room))}<div><h1>Escanea y elige tu equipo</h1><p class="code" style="margin-top:2vh">${esc(room)}</p><div class="teams">${S.teams.map((t, ti) => `<div class="banner" ${css(t)}><span class="nm">${crest(t, 28)}${esc(t.name)}</span><ul>${S.players.filter(p => p.ti === ti && p.dev).map(p => `<li>${esc(p.name)}</li>`).join('') || '<li>Sin jugadores aún</li>'}</ul></div>`).join('')}</div></div></div>`);
   else if (S.phase === 'end') { const r = [...S.teams].sort((a, b) => b.score - a.score), mvp = [...S.players].sort((a, b) => b.correct - a.correct)[0]; put('#app', `<div class="podium" style="min-height:100dvh;align-content:center;max-width:80vw"><h1 style="font-size:6vw">${r[1] && r[0].score === r[1].score ? 'Empate en la cima' : `Victoria de ${esc(r[0].name)}`}</h1><div class="teams">${r.map((t, i) => `<div class="banner ${i ? '' : 'lead'}" ${css(t)}><span class="nm">${crest(t, 28)}${esc(t.name)}</span><span class="pt">${t.score}</span></div>`).join('')}</div>${mvp?.correct ? `<h2>Mejor guerrero: ${esc(mvp.name)}</h2>` : ''}</div>`); }
   else {
@@ -34,7 +34,7 @@ function mid() {
   else if (!q.text) h += `<section class="leaf only"><p class="q">Próxima categoría</p><h2 class="cat">${esc(q.cat)}</h2></section>`;
   else {
     h += `<section class="leaf"><h2 class="cat">${esc(q.cat)}</h2>${q.imageUrl ? `<img class="pic" src="${esc(q.imageUrl)}" alt="">` : ''}<p class="q">${nl(q.text)}</p>`;
-    if (S.timer) h += `<div class="count" style="color:#a8330f" data-count="${S.timer.until}"></div>`;
+    if (S.timer) h += `<div class="count" style="color:#8b1a10;text-shadow:none" data-count="${S.timer.until}"></div>`;
     if (q.left) h += `<ul class="opts">${q.left.map((x, i) => `<li><b>${i + 1}</b>${esc(x)}</li><li><b>${L[i]}</b>${esc(q.right[i])}</li>`).join('')}</ul>`;
     else if (q.options && !(q.answer && q.type === 'order')) h += `<ul class="opts ${q.type === 'order' ? 'one' : ''}">${q.options.map((o, i) => `<li class="${q.gone.includes(i) ? 'gone' : ''} ${q.ok?.includes(i) ? 'right' : ''}"><b>${q.type === 'truefalse' ? 'VF'[i] : L[i]}</b>${esc(o)}</li>`).join('')}</ul>`;
     if (S.hint) h += `<div class="hint"><b>Pista. </b>${esc(S.hint)}</div>`;

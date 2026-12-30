@@ -11,7 +11,7 @@ Especificación completa de producto: `docs/SPEC.md`. Léela antes de cambiar co
 ## Comandos
 - `npm run dev` y abrir http://localhost:8080
 - `npm test` prueba motor e IA. Obligatorio antes de cada commit.
-- `npm install`, luego `npm run rtdb` + `npm run dev` + `npm run e2e`: partida completa con 5 navegadores (pide Python con Playwright).
+- `npm install`, luego `npm run rtdb` + `npm run dev` + `npm run e2e`: partida completa con 5 navegadores y revisión a 1440, 1280x720 y 390 px (pide Python con Playwright; `CANAL=chrome` usa el Chrome instalado).
 - `npm run rules` publica reglas de Firebase (pide `npx firebase-tools login`).
 
 ## Mapa
@@ -36,4 +36,8 @@ Especificación completa de producto: `docs/SPEC.md`. Léela antes de cambiar co
 8. Regla nueva del juego = test nuevo en `tests/engine.test.mjs`.
 
 ## Diseño
-Fieltro verde (`--felt`), latón (`--brass`), pergamino (`--parch`) solo para la pregunta, estandarte por equipo. Cinzel títulos, Alegreya lectura, Alegreya Sans interfaz. Iconos de interfaz en SVG (`ic()`); emoji solo como dibujo de carta. Botones de 44 px mínimo, contraste 4.5:1, foco visible, `prefers-reduced-motion`. En TV las opciones siempre caben: `fit()` ajusta el tamaño.
+Gran salón de noche: negro, oro viejo, cuero, velas. Realista, nada de caricatura. Pergamino (`--parch`) para pregunta, cartas y avisos; estandarte de tela teñido con el color del equipo. Título en Cinzel Decorative (`Deco`), títulos en Cinzel, frases en IM Fell (`Fell`), lectura en Alegreya, interfaz en Alegreya Sans.
+- Imágenes en `img/`, hechas con `python tools/arte.py CARPETA_ORIGINALES`. No editar a mano.
+- Movimiento de ambiente solo en `#ambiente` y `body::before`: `put()` repinta lo demás y reiniciaría la animación. Animar solo `transform` y `opacity`.
+- Emoji solo como dibujo de carta, con filtro de grabado. Iconos de interfaz en SVG (`ic()`). QR siempre oscuro sobre blanco.
+- Botones de 44 px mínimo, contraste 4.5:1, foco visible, `prefers-reduced-motion`. En TV las opciones siempre caben: `fit()` ajusta el tamaño.

@@ -1,6 +1,6 @@
 import { byDev, canBuzz, targetKinds, needsTarget, targetName, effectsOn, player } from './engine.js';
 import { openRoom, cleanCode } from './net.js';
-import { $, esc, put, toast, bind, modal, closeModal, modalId, crest, cardFace, effChip, effSentence, until, now, setSkew, ic, d20, runDice, landed, wake, STATUS } from './ui.js';
+import { $, esc, put, toast, bind, modal, closeModal, modalId, crest, cardFace, effChip, effSentence, until, now, setSkew, ic, d20, runDice, landed, wake, title, STATUS } from './ui.js';
 import { leftText } from './engine.js';
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* privado */ } } };
 const params = new URLSearchParams(location.search);
@@ -34,7 +34,7 @@ function diff() {
 const css = t => `style="--c:${esc(t.color)}"`;
 function render() {
   let h;
-  if (!room) h = `<form class="ph" data-submit="code"><div class="in"><h1>Trivia of Legends</h1><label>Código de la sala<input class="big" name="c" maxlength="8" autocomplete="off" autocapitalize="characters" required data-k="code"></label><button class="btn pri big wide">Entrar</button><p class="muted">Lo ves en la TV o en la pantalla del host.</p></div></form>`;
+  if (!room) h = `<form class="ph" data-submit="code"><div class="in">${title('Crónica del saber', 'h1')}<label>Código de la sala<input class="big" name="c" maxlength="8" autocomplete="off" autocapitalize="characters" required data-k="code"></label><button class="btn pri big wide">Entrar</button><p class="muted">Lo ves en la TV o en la pantalla del host.</p></div></form>`;
   else if (!S || S.phase === 'setup') h = `<div class="center"><h1>${S ? 'Casi listo' : `Sala ${esc(room)}`}</h1><p>${S ? 'Host arma los equipos. Espera aquí.' : status === 'denied' ? 'La sala está bloqueada. Dile al host que abra Conexión.' : slow ? 'No aparece esa sala. Revisa el código o pide al host que la abra.' : 'Conectando'}</p><button class="btn" data-act="recode">Cambiar código</button></div>`;
   else if (!me && S.phase === 'end') h = `<div class="center"><h1>Partida terminada</h1><p>Espera la siguiente.</p></div>`;
   else if (!me && ti == null) h = `<div class="ph"><div class="in"><h1>Elige tu equipo</h1>${S.teams.map((t, i) => `<button class="banner tpick" ${css(t)} data-act="team" data-i="${i}"><span class="nm">${crest(t, 26)}${esc(t.name)}</span><span>${S.players.filter(p => p.ti === i && p.dev).map(p => esc(p.name)).join(', ') || 'Nadie aún'}</span></button>`).join('')}</div></div>`;
@@ -69,13 +69,13 @@ function sheet() {
   if (id.startsWith('o:') && ![...(me?.hand || []), ...(S?.teams?.[me?.ti]?.hand || [])].some(c => 'o:' + c.uid === id)) closeModal();
   if (modalId() || !me) return; const s = sheets.shift(); if (!s) return;
   const nextUp = { soft: false, close: () => setTimeout(render) }, ok = '<button class="btn pri big wide" data-act="close">Entendido</button>';
-  if (s.k === 'note') return modal(`<h2>${esc(s.n.icon)} Solo para ustedes</h2><p style="font-size:21px">${esc(s.n.text)}</p>${ok}`, nextUp);
+  if (s.k === 'note') return modal(`<h2><span class="grab" aria-hidden="true">${esc(s.n.icon)}</span> Solo para ustedes</h2><p style="font-size:21px">${esc(s.n.text)}</p>${ok}`, nextUp);
   if (s.k === 'card') { const c = [...me.hand, ...S.teams[me.ti].hand].find(x => x.uid === s.uid); return c ? modal(`<h2>${me.hand.includes(c) ? 'Carta nueva' : 'Carta para tu equipo'}</h2>${cardFace(c)}${ok}`, nextUp) : sheet(); }
   const e = S.effects.find(x => x.id === s.id); return e ? fxSheet(e, nextUp) : sheet();
 }
 const fxSheet = (e, o = {}) => modal(`<h2>${e.good ? 'Tienes a favor' : e.target.id ? 'Te cayó una maldición' : 'Maldición a tu equipo'}</h2>${cardFace({ icon: e.icon, name: e.name, effect: e.text, type: e.good ? 'good' : 'bad', dur: null }).replace(/<footer>.*<\/footer>/, `<footer><span>Dura</span><span${until(e)}>${leftText(e, now())}</span></footer>`)}<p>Enviada por <b>${esc(e.by)}</b></p><button class="btn pri big wide" data-act="close">Entendido</button>`, o);
 let waitPick = false;
-function pick(c) { const k = targetKinds(c); waitPick = false; modal(`<h2>${esc(c.icon)} ¿A quién le cae ${esc(c.name)}?</h2><p class="muted">Host también puede elegir. El primero decide.</p>${S.teams.map((t, i) => (k.includes('team') && i !== me.ti ? `<button class="pl" ${css(t)} aria-pressed="true" data-act="hit" data-uid="${c.uid}" data-ti="${i}">${crest(t, 18)}${esc(t.name)}</button>` : '') + (k.includes('player') ? S.players.filter(p => p.ti === i && p.id !== me.id).map(p => `<button class="pl" ${css(t)} data-act="hit" data-uid="${c.uid}" data-ti="${i}" data-id="${p.id}">${esc(p.name)}</button>`).join('') : '')).join('')}<button class="btn quiet" data-act="nopick" data-uid="${c.uid}">Cancelar</button>`, { soft: false, id: 'pick' }); }
+function pick(c) { const k = targetKinds(c); waitPick = false; modal(`<h2><span class="grab" aria-hidden="true">${esc(c.icon)}</span> ¿A quién le cae ${esc(c.name)}?</h2><p class="muted">Host también puede elegir. El primero decide.</p>${S.teams.map((t, i) => (k.includes('team') && i !== me.ti ? `<button class="pl" ${css(t)} aria-pressed="true" data-act="hit" data-uid="${c.uid}" data-ti="${i}">${crest(t, 18)}${esc(t.name)}</button>` : '') + (k.includes('player') ? S.players.filter(p => p.ti === i && p.id !== me.id).map(p => `<button class="pl" ${css(t)} data-act="hit" data-uid="${c.uid}" data-ti="${i}" data-id="${p.id}">${esc(p.name)}</button>`).join('') : '')).join('')}<button class="btn quiet" data-act="nopick" data-uid="${c.uid}">Cancelar</button>`, { soft: false, id: 'pick' }); }
 const markUsed = u => { used.add(u); setTimeout(() => { used.delete(u); render(); }, 6000); };
 const acts = {
   close() { closeModal(); }, code(d, f) { room = cleanCode(f.c.value); if (room.length < 4) return toast('Código incompleto', true), room = ''; history.replaceState(null, '', `?mode=player&room=${room}`); connect(); render(); },
