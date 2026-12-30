@@ -4,7 +4,7 @@
     "dev": "node tools/servir.mjs",
     "test": "node --test tests/engine.test.mjs tests/ai.test.mjs",
     "rtdb": "node tests/e2e/rtdb.cjs database.rules.json",
-    "e2e": "python tests/e2e/partida.py && python tests/e2e/pantallas.py",
+    "e2e": "python tests/e2e/partida.py && python tests/e2e/pantallas.py && python tests/e2e/juegos.py",
     "rules": "npx firebase-tools deploy --only database"
   },
   "devDependencies": { "targaryen": "^3.1.0", "ws": "^8.18.0" }

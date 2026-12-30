@@ -149,3 +149,6 @@ a{color:var(--brass)}.modal ol{padding-left:22px}
 [data-mode=player] .scrim{padding:0}[data-mode=player] .modal{width:100%;min-height:100dvh;max-height:none;align-content:center;text-align:center;padding:40px 26px}
 @media(max-width:720px){.vela{width:36px;margin-top:44px}.setup{padding-top:16px}.orn{gap:10px}.modal{padding:28px 20px}.fila>.seg{width:100%}}
 .grab{display:inline-block}
+.wait h2{margin:0 0 6px}.wait .count{font-size:64px}.reto{font:700 clamp(26px,8vw,38px)/1.2 var(--display);color:var(--text);overflow-wrap:anywhere;margin:6px 0 10px}
+.leaf .pl[aria-pressed=false]{color:#f3e6c8;opacity:.85}.leaf>.row>.cat{min-width:min-content}.tv .leaf .emo{font-size:calc(5vw*var(--s));letter-spacing:.1em}.tv .leaf>p:not(.q){font-size:calc(1.5vw*var(--s))}
+@media(max-width:600px){.leaf>.row:has(>.cat){flex-wrap:wrap}.leaf>.row>.cat{flex-basis:100%}.tv .leaf .emo{font-size:44px}.tv .leaf>p:not(.q){font-size:16px}}

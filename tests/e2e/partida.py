@@ -20,7 +20,7 @@ with sync_playwright() as pw:
         p.click('text=Entrar a la batalla'); p.wait_for_selector('.foes',timeout=8000); ph[n]=p
     h.wait_for_selector('text=3 en la mesa'); assert h.locator('text=Jugador').count()>=1
     h.wait_for_timeout(500); h.screenshot(path=OUT+'2lobby.png'); tv.wait_for_selector('text=Toto'); tv.screenshot(path=OUT+'t1lobby.png')
-    h.click('text=Empezar partida'); h.click('text=Usar 5 de reserva'); h.wait_for_selector('text=Revelar pregunta'); tv.wait_for_selector('text=Próxima categoría'); tv.screenshot(path=OUT+'t2cat.png')
+    h.click('text=Empezar partida'); h.select_option('[data-change=gtype]','quiz'); h.click('[data-act=giros]'); h.click('[data-act=gn][data-n="5"]'); h.click('text=Usar 5 de reserva'); h.wait_for_selector('text=Revelar pregunta'); tv.wait_for_selector('text=Próxima categoría'); tv.screenshot(path=OUT+'t2cat.png')
     h.click('text=Revelar pregunta'); tv.wait_for_selector('.tv .leaf:not(.only)')
     # carta en vivo: dock abierto + celular, sin tocar nada
     def give(name,card):
@@ -31,7 +31,7 @@ with sync_playwright() as pw:
     c.wait_for_selector('.modal'); c.click('text=Entendido')
     # maldicion D20 a jugador rival elegida en celular
     give('Chago','Palmada Ritual'); c.click('text=Entendido'); c.click('.hand .mini:has-text("Palmada")'); c.click('.modal >> text=Usar carta'); c.wait_for_selector('text=¿A quién'); h.wait_for_selector('text=elige a quién le cae'); c.screenshot(path=OUT+'p4pick.png'); c.click('.modal .pl:has-text("Isa")')
-    c.wait_for_selector('text=Lanzar D20'); tv.wait_for_selector('.over .d20'); c.click('text=Lanzar D20'); tv.wait_for_timeout(700); tv.screenshot(path=OUT+'t4dice.png'); tv.wait_for_selector('.dice-msg.on:has-text("dura")',timeout=5000); i=ph['Isa']; i.wait_for_selector('.modal:has-text("Te cayó")',timeout=5000); i.wait_for_timeout(300); i.screenshot(path=OUT+'p5curse.png'); i.click('text=Entendido'); i.wait_for_selector('.chip.bad'); h.screenshot(path=OUT+'4dice.png'); h.click('.modal >> text=Cerrar'); tv.wait_for_selector('.over .d20',state='detached'); tv.wait_for_selector('.efs :text("Palmada")'); print('OK maldición: TV, celular, host, D20')
+    c.wait_for_selector('text=Lanzar D20'); tv.wait_for_selector('.over .d20'); c.click('text=Lanzar D20'); tv.wait_for_timeout(700); tv.screenshot(path=OUT+'t4dice.png'); tv.wait_for_selector('.dice-msg.on:has-text("dura")',timeout=5000); i=ph['Isa']; i.wait_for_selector('.modal:has-text("Te cayó")',timeout=5000); i.wait_for_timeout(300); i.screenshot(path=OUT+'p5curse.png'); i.click('text=Entendido'); i.wait_for_selector('.chip.bad'); h.screenshot(path=OUT+'4dice.png'); h.click('.modal >> text=Cerrar'); tv.wait_for_selector('.over .d20',state='detached'); tv.wait_for_selector('.efs :text("Palmada")'); print('OK carta problema: TV, celular, host, D20')
     # equipo completo
     give('Los Fénix','Bloqueo'); [ph[n].wait_for_selector('.x',timeout=1) if 0 else None for n in ph]; i.wait_for_selector('.modal:has-text("Carta para tu equipo")'); i.click('text=Entendido')
     # timbre solo Isa y Toto
@@ -54,6 +54,6 @@ with sync_playwright() as pw:
     h.click('#side >> text=Toto'); h.click('text=Sacar de la partida'); ph['Toto'].wait_for_selector('text=Elige tu equipo'); print('OK kick')
     c.screenshot(path=OUT+'p7game.png',full_page=True); h.set_viewport_size({'width':390,'height':844}); h.wait_for_timeout(200); h.screenshot(path=OUT+'6hmob.png'); h.click('.tabs >> text=Cartas'); h.screenshot(path=OUT+'7hmob.png')
     for pg,n in ((h,'host'),(c,'cel')): assert pg.evaluate("document.documentElement.scrollWidth<=innerWidth"),n+' overflow'
-    h.set_viewport_size({'width':1440,'height':900}); h.click('[aria-label=Ajustes]'); h.click('.modal >> text=Maldiciones'); h.click('.deck summary >> nth=0'); h.screenshot(path=OUT+'8set.png'); h.click('[aria-label=Cerrar]')
+    h.set_viewport_size({'width':1440,'height':900}); h.click('[aria-label=Ajustes]'); h.click('.modal >> text=Problemas'); h.click('.deck summary >> nth=0'); h.screenshot(path=OUT+'8set.png'); h.click('[aria-label=Cerrar]')
     h.click('text=Terminar partida'); tv.wait_for_selector('text=/Victoria|Empate/'); tv.wait_for_timeout(300); tv.screenshot(path=OUT+'t10end.png'); h.click('text=Jugar otra'); h.click('text=Abrir la sala'); h.wait_for_selector('text=Esperando jugadores'); c.wait_for_selector('text=Elige tu equipo'); print('OK juego nuevo limpio')
     print('errores:',errs); b.close()

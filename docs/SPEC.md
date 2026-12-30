@@ -14,15 +14,22 @@
 6. Host renombra y saca jugadores. Partida nueva borra a todos.
 
 ## Preguntas
-- Tandas de 5 con Gemini. Categoría escrita vale solo para la primera; las otras 4, categorías distintas al azar.
+- Host elige cuántas generar (1, 2, 3, 5 o 10; empieza en 1) y qué: mezcla mitad mini juegos, solo mini juegos, solo preguntas o un tipo. Categoría escrita vale solo para la primera; las otras, categorías distintas al azar. Generar con una pregunta en juego suma a la cola.
+- Regenerar: cambia la pregunta en juego por otra del mismo tipo y categoría, o todas las que faltan.
 - Dificultad por aciertos esperados: fácil 7 de cada 10 personas, media la mitad, difícil 3 de cada 10. Ninguna regalada ni imposible. Público: Latinoamérica, de 25 a 70 años, la mayoría cerca de 35.
-- Tipos: múltiple, V/F, ordenar, varias correctas, emparejar, abierta, imagen, completar, numérica, relámpago, mímica, sonido, cadena, canción.
+- Tipos: múltiple, V/F, ordenar, varias correctas, emparejar, abierta, imagen, completar, numérica, relámpago, sonido, cadena, sigue cantando. Más los mini juegos.
 - Ordenar y emparejar se muestran desordenados. Respuesta muestra el orden correcto.
-- Sonido y canción: botón abre búsqueda de YouTube ya escrita; host pega enlace y suena en la app. No escribir letras de canciones.
+- Sonido y canción: botón abre búsqueda de YouTube ya escrita; host pega enlace y suena en la app. Letra solo en "Llena la letra": un verso corto por reto. El banco usa solo canciones de dominio público.
 - Primero se ve la categoría. Botón "Revelar pregunta" muestra el resto.
 - Pista: 1 o 2 frases completas, sin la respuesta. Sale bajo la pregunta y en TV.
 - Respuesta: al pasar el cursor por el botón la ve solo el host. Clic la muestra a todos.
 - Sin clave de IA: banco de reserva. No repetir las últimas 100. Host puede escribir preguntas.
+
+## Mini juegos
+Fiesta tipo Bamboozled: pasan cosas, no solo preguntas. Lista y reglas en `js/games.js`.
+- Por turnos (audífonos locos, mímica, palabra prohibida, tararea, imitador, dibujo a ciegas, tres en diez, ni sí ni no): juega un equipo, rota solo, el host puede cambiar equipo y jugador antes de arrancar. Reloj, varios retos, 1 punto por logrado. El reto secreto lo ven solo el host y el celular de quien actúa, y solo con el reloj andando. Al terminar, todos ven la lista.
+- Para todos con timbre: descifra los emojis, llena la letra, reto en vivo (host da la palabra al ganador).
+- Sorpresas: entre preguntas, 1 de cada 3 veces pasa algo (doble, cartas para todos, rayo, puntos gratis, estatua, dado, impuesto al líder, trueque de cartas). Host las apaga con un botón.
 
 ## Timbre
 - Host elige participantes y habilita. Solo ellos ven un botón rojo grande: gema de rubí en aro de bronce, realista.
@@ -32,10 +39,10 @@
 
 ## Puntos
 - Fácil 1, media 2, difícil 3. Botones + y − por equipo. TV anima quién ganó puntos.
-- Cada 2 aciertos de un jugador: carta de guerrero. Al cruzar múltiplos de 5: líder único recibe maldición, si no lidera recibe bendición. Cuenta con aciertos, relámpago y cartas de puntos; el ajuste manual del host no.
+- Cada 2 aciertos de un jugador: carta de guerrero. Al cruzar múltiplos de 5: líder único recibe carta problema, si no lidera recibe carta bendita. Cuenta con aciertos, relámpago y cartas de puntos; el ajuste manual del host no.
 
 ## Cartas
-- Tipos: maldición, bendición, guerrero, dado. Manos de equipo y de jugador, máximo 10.
+- Tipos: carta problema, carta bendita, guerrero, dado. No llamarlas maldición ni bendición. Manos de equipo y de jugador, máximo 10.
 - Al dar o usar una carta, desaparece o aparece al instante en host y celular, sin abrir ni cerrar nada.
 - Celular: carta nueva sale a pantalla completa. Tocar carta muestra detalle y "Usar carta".
 - Usarla ejecuta su efecto de verdad (lista en `ACTIONS`). Si no puede aplicarse, vuelve a la mano. Decreto del Dragón lleva la cuenta de aciertos y anuncia quién gana la ronda.
@@ -51,7 +58,7 @@
 
 ## D20
 - Lo lanza host, equipo o jugador elegido desde su celular. TV muestra la animación y el resultado, y la quita al cerrar.
-- Tirada libre: 15 a 20 bendición, 10 a 14 carta de dado, 1 a 9 maldición.
+- Tirada libre: 15 a 20 carta bendita, 10 a 14 carta de dado, 1 a 9 carta problema.
 
 ## Registro
 Campana con contador. Guarda todo lo ocurrido, con hora y desplazamiento, sin borrar. Historial de preguntas oculto hasta tocar su botón.

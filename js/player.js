@@ -1,4 +1,5 @@
 import { byDev, canBuzz, targetKinds, needsTarget, targetName, effectsOn, player } from './engine.js';
+import { GAMES } from './games.js';
 import { openRoom, cleanCode } from './net.js';
 import { $, esc, put, toast, bind, modal, closeModal, modalId, crest, cardFace, effChip, effSentence, until, now, setSkew, ic, d20, runDice, landed, wake, title, STATUS } from './ui.js';
 import { leftText } from './engine.js';
@@ -45,6 +46,7 @@ function render() {
 function gameView() {
   const t = S.teams[me.ti], fx = mine(), sent = S.effects.filter(e => !e.good && e.from && (e.from.id ? e.from.id === me.id : e.from.ti === me.ti) && !fx.includes(e)), f = S.buzz.first; let mid;
   if (S.phase === 'end') { const r = [...S.teams].sort((a, b) => b.score - a.score); mid = `<div class="wait ${r[0] === t ? 'win' : ''}">${r[0] === t ? 'Ganaron la partida' : `Victoria de ${esc(r[0].name)}`}</div>`; }
+  else if (S.mg && S.qPhase === 'question') mid = juego(S.mg);
   else if (canBuzz(S, me)) mid = `<button class="dome" data-act="buzz">${ic('bell', 44)}Timbrar</button>`;
   else if (f?.id === me.id) mid = '<div class="wait win">Tienes la palabra. Responde.</div>';
   else if (f) mid = `<div class="wait">${esc(f.id ? targetName(S, f) : S.teams[f.ti].name)} timbró primero</div>`;
@@ -56,8 +58,14 @@ function gameView() {
   ${fx.length ? `<div class="row" aria-label="Efectos sobre ti">${fx.map(e => effChip(S, e)).join('')}</div>` : ''}
   <div class="foes">${S.teams.map((x, i) => i === me.ti ? '' : `<span ${css(x)}>${crest(x, 18)}${esc(x.name)}<b>${x.score}</b></span>`).join('')}</div>${mid}
   ${hand('Mis cartas', me.hand, 'Dos aciertos tuyos dan una carta.')}${t.hand.length ? hand(`Cartas de ${esc(t.name)}`, t.hand, '') : ''}
-  ${sent.length ? `<section class="sec"><h2>Tus maldiciones en juego</h2>${sent.map(e => `<div>${effSentence(S, e)}, <span${until(e)}>${leftText(e, now())}</span></div>`).join('')}</section>` : ''}
+  ${sent.length ? `<section class="sec"><h2>Tus cartas problema en juego</h2>${sent.map(e => `<div>${effSentence(S, e)}, <span${until(e)}>${leftText(e, now())}</span></div>`).join('')}</section>` : ''}
   <button class="btn quiet" data-act="leave">Salir de la sala</button></div>`;
+}
+// Solo quien actúa ve el reto. Su equipo y los rivales ven qué les toca hacer.
+function juego(m) {
+  const g = GAMES[S.q.type], quien = m.id ? esc(targetName(S, m)) : esc(S.teams[m.ti].name), clock = S.timer ? `<div class="count" data-count="${S.timer.until}"></div>` : '';
+  if (m.id !== me.id) return `<div class="wait ${m.ti === me.ti ? 'win' : ''}"><h2>${g.icon} ${g.name}</h2>${clock}<p>${m.ti === me.ti ? (m.ve === 'actor' ? `Adivina lo que hace ${quien}.` : `Juega ${quien} por tu equipo.`) : `Juega ${quien}. Vigila que no haga trampa.`}</p></div>`;
+  return `<div class="wait win"><h2>${g.icon} ${g.name}</h2>${clock}${m.ve === 'actor' && m.item ? `<p>Solo tú lo ves:</p><p class="reto">${esc(m.item.p)}</p>${m.item.no?.length ? `<p>No digas: <b>${m.item.no.map(esc).join(', ')}</b></p>` : ''}` : `<p><b>Te toca.</b> ${g.regla}</p>${m.on ? `<p>${m.ve === 'todos' ? 'Mira la TV.' : 'Contesta al host.'}</p>` : '<p>Espera a que arranque el reloj.</p>'}`}</div>`;
 }
 let forced = '';
 function sheet() {
@@ -73,7 +81,7 @@ function sheet() {
   if (s.k === 'card') { const c = [...me.hand, ...S.teams[me.ti].hand].find(x => x.uid === s.uid); return c ? modal(`<h2>${me.hand.includes(c) ? 'Carta nueva' : 'Carta para tu equipo'}</h2>${cardFace(c)}${ok}`, nextUp) : sheet(); }
   const e = S.effects.find(x => x.id === s.id); return e ? fxSheet(e, nextUp) : sheet();
 }
-const fxSheet = (e, o = {}) => modal(`<h2>${e.good ? 'Tienes a favor' : e.target.id ? 'Te cayó una maldición' : 'Maldición a tu equipo'}</h2>${cardFace({ icon: e.icon, name: e.name, effect: e.text, type: e.good ? 'good' : 'bad', dur: null }).replace(/<footer>.*<\/footer>/, `<footer><span>Dura</span><span${until(e)}>${leftText(e, now())}</span></footer>`)}<p>Enviada por <b>${esc(e.by)}</b></p><button class="btn pri big wide" data-act="close">Entendido</button>`, o);
+const fxSheet = (e, o = {}) => modal(`<h2>${e.good ? 'Tienes a favor' : e.target.id ? 'Te cayó una carta problema' : 'Carta problema para tu equipo'}</h2>${cardFace({ icon: e.icon, name: e.name, effect: e.text, type: e.good ? 'good' : 'bad', dur: null }).replace(/<footer>.*<\/footer>/, `<footer><span>Dura</span><span${until(e)}>${leftText(e, now())}</span></footer>`)}<p>Enviada por <b>${esc(e.by)}</b></p><button class="btn pri big wide" data-act="close">Entendido</button>`, o);
 let waitPick = false;
 function pick(c) { const k = targetKinds(c); waitPick = false; modal(`<h2><span class="grab" aria-hidden="true">${esc(c.icon)}</span> ¿A quién le cae ${esc(c.name)}?</h2><p class="muted">Host también puede elegir. El primero decide.</p>${S.teams.map((t, i) => (k.includes('team') && i !== me.ti ? `<button class="pl" ${css(t)} aria-pressed="true" data-act="hit" data-uid="${c.uid}" data-ti="${i}">${crest(t, 18)}${esc(t.name)}</button>` : '') + (k.includes('player') ? S.players.filter(p => p.ti === i && p.id !== me.id).map(p => `<button class="pl" ${css(t)} data-act="hit" data-uid="${c.uid}" data-ti="${i}" data-id="${p.id}">${esc(p.name)}</button>`).join('') : '')).join('')}<button class="btn quiet" data-act="nopick" data-uid="${c.uid}">Cancelar</button>`, { soft: false, id: 'pick' }); }
 const markUsed = u => { used.add(u); setTimeout(() => { used.delete(u); render(); }, 6000); };

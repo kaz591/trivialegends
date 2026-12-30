@@ -1,0 +1,31 @@
+// Mini juegos. Agregar uno = una entrada aquí. Con `ve` es por turnos: juega un equipo con reloj y lista de retos.
+// ve: quién lee el reto. 'actor' = solo el celular de quien actúa, 'todos' = TV, 'host' = solo el host.
+// cada: el reloj vuelve a empezar en cada reto. pide: campos que se le piden a Gemini.
+const cosas = q => `"lista":[6 textos, ${q}]`;
+export const GAMES = {
+  susurro: { icon: '🎧', name: 'Audífonos locos', secs: 60, ve: 'actor', regla: 'Un compañero se pone audífonos con música a todo volumen. Quien tiene la carta le dice la frase y él la repite leyendo los labios.', pide: cosas('frases graciosas y absurdas de 4 a 7 palabras, fáciles de leer en los labios') },
+  mime: { icon: '🎭', name: 'Mímica', secs: 60, ve: 'actor', regla: 'Actúa sin hablar ni hacer sonidos. Su equipo adivina.', pide: cosas('acciones, oficios, películas o situaciones fáciles de actuar') },
+  tabu: { icon: '🚫', name: 'Palabra prohibida', secs: 60, ve: 'actor', regla: 'Describe la palabra sin decirla y sin usar las prohibidas. Su equipo adivina.', pide: '"lista":[6 objetos {"palabra":"palabra conocida por todos","prohibidas":[las 3 palabras más obvias para describirla]}]' },
+  tararea: { icon: '🎵', name: 'Tararea la canción', secs: 60, ve: 'actor', regla: 'Tararea o silba, sin decir ni una palabra. Su equipo adivina la canción.', pide: cosas('"título, artista" de canciones famosísimas en Latinoamérica con melodía reconocible') },
+  imita: { icon: '🦜', name: 'El imitador', secs: 60, ve: 'actor', regla: 'Imita la voz, los gestos o el sonido, sin decir el nombre. Su equipo adivina.', pide: cosas('personajes de ficción, animales u objetos con voz, gesto o sonido inconfundible') },
+  dibujo: { icon: '🙈', name: 'Dibujo a ciegas', secs: 60, ve: 'actor', regla: 'Lee la palabra, cierra los ojos y dibújala en papel. Su equipo adivina.', pide: cosas('cosas concretas que se dibujan en 10 segundos') },
+  tres: { icon: '⏱️', name: 'Tres en diez', secs: 10, cada: true, ve: 'todos', regla: 'Nombra 3 en 10 segundos. El reloj no perdona.', pide: cosas('retos que empiezan con "3" y piden nombrar cosas cotidianas, como "3 cosas que se pierden en casa"') },
+  sino: { icon: '🤐', name: 'Ni sí ni no', secs: 60, ve: 'host', regla: 'El host pregunta sin parar. Contesta rápido, sin decir "sí", "no" ni quedarse callado.', pide: '"lista":[10 preguntas cortas y tramposas que casi obligan a contestar sí o no]' },
+  emojis: { icon: '😜', name: 'Descifra los emojis', regla: '¿Qué se esconde en estos emojis?', pide: '"correcta":"película, canción, serie o refrán famoso". La pregunta son SOLO de 3 a 6 emojis que lo representan, sin texto' },
+  letra: { icon: '🎤', name: 'Llena la letra', regla: 'Completa los espacios. Vale cantarla.', pide: '"correcta":"palabras que faltan, en orden","explicacion":"título y artista","busqueda":"título artista audio oficial". La pregunta es UN solo verso corto y real, de 12 palabras como máximo, de una canción famosísima en Latinoamérica, con 1 a 3 palabras reemplazadas por ____. Usa solo un verso que recuerdes con exactitud' },
+  duelo: { icon: '🤸', name: 'Reto en vivo', secs: 30, regla: 'Pasa uno por equipo. El host decide quién gana.', pide: '"correcta":"cómo se decide quién gana". La pregunta es un reto divertido para uno de cada equipo a la vez, de 30 segundos, que pueda hacer alguien de 70 años sin riesgo, sentado o de pie, con objetos que hay en cualquier casa' },
+};
+export const isGame = t => !!GAMES[t];
+export const isTurn = t => !!GAMES[t]?.ve;
+
+// Sorpresas entre preguntas. El motor las ejecuta en giro().
+export const GIROS = {
+  doble: ['💰', 'Todo al doble', 'Lo que viene vale el doble.'],
+  lluvia: ['🎁', 'Lluvia bendita', 'Cada equipo recibe una carta bendita.'],
+  problema: ['🌩️', 'Rayo inoportuno', 'Una carta problema cae sobre {x}.'],
+  mono: ['🐒', 'El mono dorado', '{x} encuentra 2 puntos sin hacer nada.'],
+  estatua: ['🗿', 'Estatua viviente', '{x} solo puede moverse para timbrar, hasta la próxima pregunta.'],
+  dado: ['🎲', 'El dado llama', '{x} debe lanzar el D20.'],
+  impuesto: ['👑', 'Impuesto real', '{x} va ganando: entrega 1 punto al último lugar.'],
+  trueque: ['🔀', 'Trueque', 'Los equipos se pasan sus cartas entre ellos.'],
+};

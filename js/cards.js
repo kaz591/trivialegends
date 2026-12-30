@@ -1,6 +1,6 @@
 // Mazo. Cada carta lleva `action`: qué ejecuta el motor. Ver ACTIONS.
 export const ACTIONS = {
-  restrict: 'Maldición: el objetivo cumple una regla',
+  restrict: 'Carta problema: el objetivo cumple una regla',
   eliminate: 'Quita 2 opciones incorrectas',
   double: 'Próximo acierto vale doble',
   block: 'Equipo rival no puede timbrar',
@@ -9,22 +9,22 @@ export const ACTIONS = {
   second: 'Segunda oportunidad si falla',
   choosetype: 'Elegir tipo de la próxima pregunta',
   time: 'Suma segundos al cronómetro',
-  cleanse: 'Quita maldiciones propias',
+  cleanse: 'Quita cartas problema propias',
   steal: 'Toma la palabra ya',
   skip: 'Pasa la pregunta sin penalización',
   immunity: 'Próximo error no cuenta',
   vip: 'Prioridad en empate de timbre',
-  curse: 'Maldición al azar para un rival',
+  curse: 'Carta problema al azar para un rival',
   points: 'Suma o resta puntos propios',
   stealpoints: 'Roba puntos a un rival',
   dicestreak: 'D20 decide aciertos para ganar ronda',
   dicepoints: 'D20 decide puntos en juego',
-  dicecurse: 'D20: maldición al equipo líder',
+  dicecurse: 'D20: carta problema al equipo líder',
   dicetime: 'D20: segundos extra para el último',
   diceduel: 'D20 entre equipos, el mayor elige tipo',
   manual: 'El host la aplica de palabra',
 };
-export const TYPES = { bad: 'Maldición', good: 'Bendición', player: 'Guerrero', dice: 'Dado' };
+export const TYPES = { bad: 'Carta problema', good: 'Carta bendita', player: 'Guerrero', dice: 'Dado' };
 const c = (id, icon, name, effect, action, n = 1, unit = 'preguntas', target = 'self', val = 0) =>
   ({ id, icon, name, effect, action, dur: { n, unit }, target, val });
 
@@ -50,7 +50,7 @@ export const DEFAULT_CARDS = {
     c('g6','🔁','Segunda Oportunidad','Si fallan, intentan una vez más.','second',1,'uso'),
     c('g7','📖','Elegir Tipo','Eligen el tipo de la próxima pregunta.','choosetype',1,'uso'),
     c('g8','⏰','+30 Segundos','30 segundos más en ronda relámpago.','time',1,'uso','self',30),
-    c('g9','🛡','Anular Maldición','Quita toda maldición activa del equipo.','cleanse',1,'uso'),
+    c('g9','🛡','Anular Problema','Quita toda carta problema activa del equipo.','cleanse',1,'uso'),
     c('g10','⚔️','Robar Turno','Toman la palabra antes de que termine la lectura.','steal',1,'uso'),
   ],
   player: [
@@ -59,18 +59,20 @@ export const DEFAULT_CARDS = {
     c('p3','🤝','Pista al Compañero','Susurra una pista a un compañero.','manual',1,'uso'),
     c('p4','🛡','Inmunidad','Tu próximo error no cuenta.','immunity',1,'uso'),
     c('p5','⚡','Timbre VIP','Ganas todo empate de timbre.','vip',1,'preguntas'),
-    c('p6','😈','Maldición Rival','Un rival recibe una maldición al azar.','curse',1,'preguntas','player'),
+    c('p6','😈','Problema al Rival','Un rival recibe una carta problema al azar.','curse',1,'preguntas','player'),
   ],
   dice: [
     c('d1','🐉','Decreto del Dragón','D20 decide cuántos aciertos ganan la ronda.','dicestreak',1,'uso'),
     c('d2','🔮','Juicio del Oráculo','D20 decide los puntos en juego.','dicepoints',1,'uso'),
-    c('d3','💀','Maldición Aleatoria','Lanza el D20: el equipo líder recibe una maldición.','dicecurse',1,'preguntas'),
-    c('d4','🌪','Bendición del Caos','D20 en segundos extra para el último lugar.','dicetime',1,'uso'),
+    c('d3','💀','Problema Aleatorio','Lanza el D20: el equipo líder recibe una carta problema.','dicecurse',1,'preguntas'),
+    c('d4','🌪','Caos Bendito','D20 en segundos extra para el último lugar.','dicetime',1,'uso'),
     c('d5','⚖️','El Destino Decide','Cada equipo lanza. El mayor elige tipo de pregunta.','diceduel',1,'uso'),
   ],
 };
 
 const DEF = Object.fromEntries(Object.values(DEFAULT_CARDS).flat().map(x => [x.id, x]));
+// Nombres de antes, guardados en el navegador del host. Si no los cambió, pasan al nombre nuevo.
+const VIEJO = { g9: 'Anular Maldición', p6: 'Maldición Rival', d3: 'Maldición Aleatoria', d4: 'Bendición del Caos' };
 const parseDur = s => {
   s = String(s || '').toLowerCase();
   const n = /d20|dado/.test(s) ? 'd20' : (parseInt(s) || 1);
@@ -83,6 +85,7 @@ export const cardHash = k => [k.name, k.effect].join('|').toLowerCase();
 // Acepta cartas del formato viejo (duration, isAffliction, afflictTarget).
 export function normalizeCard(k, type) {
   const d = DEF[k.id];
+  if (d && VIEJO[k.id] === k.name) k = { ...k, name: d.name, effect: /maldici/i.test(k.effect || k.desc) ? d.effect : k.effect || k.desc, actionFor: undefined };
   const o = { id: k.id, icon: k.icon || '🃏', name: k.name || 'Sin nombre', effect: k.effect || k.desc || '', type,
     action: k.action, target: k.target, val: k.val || 0, dur: k.dur, actionFor: k.actionFor };
   if (!o.dur) o.dur = (d && !k.duration) || (d && d.name === k.name) ? { ...d.dur } : parseDur(k.duration);

@@ -1,5 +1,6 @@
 // Preguntas de reserva: juego funciona sin clave de IA ni internet.
 const m = (categoria, pregunta, correcta, otras, pista, explicacion = '') => ({ tipo: 'multiple', categoria, pregunta, opciones: [correcta, ...otras], correcta, pista, explicacion });
+const g = (tipo, categoria, lista) => ({ tipo, categoria, lista, pregunta: '' });
 export const BANK = [
   m('Geografía', '¿Cuál es el río más largo de Sudamérica?', 'Amazonas', ['Orinoco', 'Paraná', 'Magdalena'], 'Cruza la selva tropical más grande del planeta.', 'Recorre más de 6.400 km.'),
   m('Astronomía', '¿Qué planeta tiene el día más corto del sistema solar?', 'Júpiter', ['Saturno', 'Marte', 'Mercurio'], 'También es el más grande de todos.', 'Gira en unas 10 horas.'),
@@ -21,4 +22,22 @@ export const BANK = [
   { tipo: 'open', categoria: 'Cine', pregunta: '¿Qué película animada cuenta la vida de juguetes cuando nadie los mira?', correcta: 'Toy Story', pista: 'Fue el primer largometraje de Pixar, en 1995.' },
   { tipo: 'numeric', categoria: 'Matemáticas', pregunta: '¿Cuántas caras tiene un dodecaedro?', correcta: '12', pista: 'Tiene las mismas que los meses del año.' },
   { tipo: 'fill', categoria: 'Literatura', pregunta: '"En un lugar de la ____, de cuyo nombre no quiero acordarme".', correcta: 'Mancha', pista: 'Es una región del centro de España.' },
+  // Mini juegos. Letras: solo canciones tradicionales de dominio público.
+  g('susurro', 'Fiesta', ['Mi abuela baila con un pulpo', 'El burro perdió las llaves', 'Hay un pingüino en la ducha', 'Tu suegra maneja un tanque', 'Quiero una sopa de zapatos', 'El gato ronca en francés']),
+  g('susurro', 'Comida', ['La arepa tiene ojos azules', 'Se cayó el queso del cielo', 'Ponle limón a la lavadora', 'El pan me debe plata', 'Un mango toca la guitarra', 'La vaca pidió la cuenta']),
+  g('mime', 'Vida diaria', ['Bañar a un gato', 'Buscar señal con el celular', 'Cambiar un pañal', 'Caminar con zapatos apretados', 'Matar un mosquito de noche', 'Llegar tarde al aeropuerto']),
+  g('mime', 'Cine', ['Titanic', 'Rocky', 'El Rey León', 'Karate Kid', 'E.T.', 'King Kong']),
+  g('tabu', 'Cosas', [['Playa', 'arena', 'mar', 'sol'], ['Pizza', 'queso', 'Italia', 'redonda'], ['Fútbol', 'balón', 'gol', 'cancha'], ['Navidad', 'diciembre', 'regalos', 'árbol'], ['Dentista', 'dientes', 'muela', 'doctor'], ['Avión', 'volar', 'piloto', 'aeropuerto']].map(([palabra, ...prohibidas]) => ({ palabra, prohibidas }))),
+  g('tararea', 'Música', ['Macarena, Los del Río', 'La camisa negra, Juanes', 'Burbujas de amor, Juan Luis Guerra', 'La vida es un carnaval, Celia Cruz', 'Suavemente, Elvis Crespo', 'Bésame mucho, Consuelo Velázquez']),
+  g('imita', 'Animales y cosas', ['Una gallina enojada', 'Una moto que no prende', 'Darth Vader', 'Una olla a presión', 'Un bebé con sueño', 'Un vendedor ambulante']),
+  g('dibujo', 'Objetos', ['Bicicleta', 'Cactus', 'Elefante', 'Paraguas', 'Guitarra', 'Castillo']),
+  g('tres', 'Vida diaria', ['3 cosas que se pierden en casa', '3 excusas para llegar tarde', '3 cosas que hace una suegra', '3 comidas que manchan', '3 cosas que hay debajo de la cama', '3 palabras que dice un taxista']),
+  g('sino', 'Interrogatorio', ['¿Te bañaste hoy?', '¿Seguro?', '¿Estás nervioso?', '¿Tienes hambre?', '¿Te gusta el karaoke?', '¿Sabes nadar?', '¿Me estás mintiendo?', '¿Ya vas perdiendo?', '¿Has roncado alguna vez?', '¿Quieres que pare?']),
+  { tipo: 'emojis', categoria: 'Cine', pregunta: '🦁👑🌅', correcta: 'El Rey León', pista: 'Su historia pasa en la sabana.' },
+  { tipo: 'emojis', categoria: 'Cine', pregunta: '🚢🧊💔🎻', correcta: 'Titanic', pista: 'Ganó 11 premios Óscar.' },
+  { tipo: 'emojis', categoria: 'Refranes', pregunta: '🐶🗣️🚫🦷', correcta: 'Perro que ladra no muerde', pista: 'Habla de quien amenaza mucho y hace poco.' },
+  { tipo: 'letra', categoria: 'Música', pregunta: 'Ay, ay, ay, ay, canta y no ____', correcta: 'llores', explicacion: 'Cielito lindo, tradicional mexicana.', busqueda: 'Cielito lindo tradicional', pista: 'Es lo contrario de reír.' },
+  { tipo: 'letra', categoria: 'Música', pregunta: 'La cucaracha, la cucaracha, ya no puede ____', correcta: 'caminar', explicacion: 'La cucaracha, tradicional.', busqueda: 'La cucaracha canción tradicional', pista: 'Le faltan las patitas para hacerlo.' },
+  { tipo: 'duelo', categoria: 'Equilibrio', pregunta: 'Sostengan una cuchara en la nariz sin usar las manos.', correcta: 'Gana a quien se le caiga de último.', pista: 'Echar aliento a la cuchara ayuda.' },
+  { tipo: 'duelo', categoria: 'Pulso', pregunta: 'Armen la torre de monedas más alta que puedan con una sola mano.', correcta: 'Gana la torre más alta al terminar el reloj.', pista: 'Las más grandes van abajo.' },
 ];

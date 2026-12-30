@@ -2,12 +2,13 @@ import * as E from './engine.js';
 import { DEFAULT_CARDS, ACTIONS, TYPES, normalizeDeck, normalizeCard, cardHash, durText } from './cards.js';
 import * as AI from './ai.js';
 import { BANK } from './bank.js';
+import { GAMES, isGame, isTurn } from './games.js';
 import { openRoom, roomCode, cleanCode } from './net.js';
 import { $, esc, nl, put, toast, bind, modal, closeModal, modalId, qr, link, crest, cardFace, effChip, effSentence, raceText, title, STATUS, ic, d20, runDice, landed, now } from './ui.js';
 
 const KEY = 'tol_game_v10', store = AI.store;
 let S, net, status = 'connecting', online = new Set(), deck = normalizeDeck(store.json('dnd_cards', null));
-const ui = { tab: 'q', dock: store.get('tol_dock', '1') === '1', w: +store.get('tol_dockw', 340), type: 'random', cat: '', busy: false, read: 0, peek: false, dockTab: 'inv', set: 'ia' };
+const ui = { tab: 'q', dock: store.get('tol_dock', '1') === '1', w: +store.get('tol_dockw', 340), type: 'random', n: +store.get('tol_n', 1) || 1, cat: '', busy: false, read: 0, peek: false, dockTab: 'inv', set: 'ia' };
 const C = () => ({ deck, now: Date.now(), toast });
 const T = t => t.id ? `data-id="${t.id}" data-ti="${t.ti}"` : `data-ti="${t.ti}"`;
 const tgt = d => d.id ? { ti: +d.ti, id: d.id } : { ti: +d.ti };
@@ -29,9 +30,10 @@ export function start() {
   ui.read = S.log?.length || 0;
   net = openRoom(S.room, { role: 'host', dev: 'host', onAction: (a, from) => { if (go(a.t, a, from) && a.t === 'buzz') beep(); }, onStatus: s => { status = s; render(); }, onPresence: p => { online = p; render(); } });
   navigator.locks?.request('tol-host', { ifAvailable: true }, l => l ? new Promise(() => {}) : toast('Ya tienes otra pestaña del host abierta. Usa solo una.', true));
-  setInterval(() => { if (S.effects?.some(e => e.unit === 'minutos' && !e.pending && e.until <= Date.now())) go('tick'); }, 1000);
+  setInterval(() => { if (S.timer && S.timer.until !== rang && S.timer.until <= Date.now()) { rang = S.timer.until; beep(); } if (S.effects?.some(e => e.unit === 'minutos' && !e.pending && e.until <= Date.now())) go('tick'); }, 1000);
   sync();
 }
+let rang = 0; // reloj que ya sonó
 let audio; function beep() { try { audio ||= new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(.25, audio.currentTime); g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .5); o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + .5); } catch { /* sin audio */ } }
 
 // ---------- pintado ----------
@@ -93,32 +95,47 @@ function main() {
   if (S.draw) h += `<div class="warn" style="background:var(--rail2);border-color:var(--brass);justify-items:center">${cardFace(S.draw)}<b>¿Qué haces con esta carta?</b><div class="row"><button class="btn pri" data-act="play" data-uid="${S.draw.uid}">${ic('swords')}Usarla ya</button><button class="btn" data-act="drop">Descartar</button></div><div class="row"><span>Dar a</span>${everyone('giveDraw')}</div></div>`;
   if (S.race) h += `<p class="race">${raceText(S)}</p>`;
   if (S.pick) h += pickBox();
-  if (S.ask) h += `<div class="first"><span><strong>${esc(S.ask.who)}</strong><br>elige el tipo de la próxima pregunta</span><select data-change="asktype" aria-label="Tipo" style="width:auto"><option value="">Elegir tipo</option>${Object.entries(E.Q_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><button class="btn quiet" data-act="dismiss">Omitir</button></div>`;
-  if (ph === 'none' || !q) h += `<section class="leaf stack"><h2 class="cat">${S.history.length ? 'Tanda terminada' : 'Primera tanda'}</h2><p>Genera 5 preguntas. La categoría que escribas vale solo para la primera, las otras 4 salen al azar.</p>${genForm()}</section>`;
+  if (S.ask) h += `<div class="first"><span><strong>${esc(S.ask.who)}</strong><br>elige el tipo de la próxima pregunta</span><select data-change="asktype" aria-label="Tipo" style="width:auto"><option value="">Elegir tipo</option>${typeOpts()}</select><button class="btn quiet" data-act="dismiss">Omitir</button></div>`;
+  if (S.event?.giro) h += `<div class="warn"><b><span class="grab" aria-hidden="true">${esc(S.event.icon)}</span> ¡Sorpresa! ${esc(S.event.name)}</b><span>${esc(S.event.text)}</span></div>`;
+  if (ph === 'none' || !q) h += `<section class="leaf stack"><h2 class="cat">${S.history.length ? 'Tanda terminada' : 'Primera tanda'}</h2><p>Elige qué jugar y cuántas quieres. La categoría que escribas vale solo para la primera.</p>${genForm()}</section>`;
   else {
-    h += `<section class="leaf stack"><div class="row"><h2 class="cat grow">${esc(q.cat)}</h2><b>${E.Q_TYPES[q.type]}, ${S.pts?.qi === S.qi ? S.pts.n : S.diff} pt</b></div>`;
-    if (ph === 'category') h += `<p>TV muestra solo la categoría. Tú puedes leer la pregunta antes.</p><div class="row"><button class="btn pri big" data-act="showQ">${ic('eye')}Revelar pregunta</button>${tip(`${esc(q.text)}`, 'Leer antes', 'question')}</div>`;
+    h += `<section class="leaf stack"><div class="row"><h2 class="cat grow">${esc(q.cat)}</h2><b>${isGame(q.type) ? GAMES[q.type].icon + ' ' : ''}${E.Q_TYPES[q.type]}, ${isTurn(q.type) ? `${E.gamePts(S)} pt por acierto` : `${S.pts?.qi === S.qi ? S.pts.n : S.diff} pt`}</b></div>`;
+    if (ph === 'category') h += `<p>TV muestra solo la categoría. Tú puedes leer la pregunta antes.</p><div class="row"><button class="btn pri big" data-act="showQ">${ic('eye')}Revelar pregunta</button>${tip(`${esc(q.text)}${isTurn(q.type) ? '<br>' + nl(E.answerText(q)) : ''}`, 'Leer antes', 'question')}${regenBtn(rest)}</div>`;
+    else if (isTurn(q.type)) h += turnGame(q, rev, rest);
     else {
       h += `<p class="q">${nl(q.type === 'lightning' ? q.list[q.li].p : q.text)}</p>`;
       if (q.imageUrl) h += `<img class="pic" src="${esc(q.imageUrl)}" alt="Imagen de la pregunta">`; else if (q.type === 'image') h += `<div class="row"><p class="grow">No hallé imagen. Pega una dirección:</p><input data-change="img" data-id="${q.id}" placeholder="https://" aria-label="Dirección de imagen"></div>`;
       h += options(q, rev);
-      if (['audio', 'song'].includes(q.type)) h += media(q);
+      if (['audio', 'song', 'letra'].includes(q.type)) h += media(q);
+      if (GAMES[q.type]?.secs) h += clockRow(GAMES[q.type].secs);
       if (q.type === 'lightning') h += lightning(q);
       if (S.hint) h += `<div class="hint"><b>Pista. </b>${esc(S.hint)}</div>`;
       if (rev && !q.answer) h += `<div class="ans">${nl(E.answerText(q))}</div>`;
       if (rev && q.expl) h += `<p>${esc(q.expl)}</p>`;
-      if (!rev) h += `<div class="row"><button class="btn parch" data-act="hint" ${ui.hinting ? 'disabled' : ''}>${ic('bulb')}${ui.hinting ? 'Buscando' : S.hint ? 'Quitar pista' : 'Pista'}</button>${tip(nl(E.answerText(q)), 'Mostrar respuesta', 'eye', 'reveal')}<button class="btn parch" data-act="peek" aria-pressed="${ui.peek}">${ui.peek ? 'Ocultar' : 'Ver solo yo'}</button><button class="btn parch" data-act="next">${ic('next')}Pasar</button></div>${ui.peek ? `<div class="ans">${nl(E.answerText(q))}</div>` : ''}`;
+      if (!rev) h += `<div class="row"><button class="btn parch" data-act="hint" ${ui.hinting ? 'disabled' : ''}>${ic('bulb')}${ui.hinting ? 'Buscando' : S.hint ? 'Quitar pista' : 'Pista'}</button>${tip(nl(E.answerText(q)), 'Mostrar respuesta', 'eye', 'reveal')}<button class="btn parch" data-act="peek" aria-pressed="${ui.peek}">${ui.peek ? 'Ocultar' : 'Ver solo yo'}</button><button class="btn parch" data-act="next">${ic('next')}Pasar</button>${regenBtn(rest)}</div>${ui.peek ? `<div class="ans">${nl(E.answerText(q))}</div>` : ''}`;
       else h += `<div class="row"><button class="btn pri big" data-act="next">${ic('next')}${rest ? `Siguiente, quedan ${rest}` : 'Cerrar tanda'}</button></div>`;
     }
     h += '</section>';
-    if (!rev) h += buzzer();
+    if (!rev && !isTurn(q.type)) h += buzzer();
   }
   h += `<section class="sec"><h2>Robar carta</h2><div class="row">${Object.entries(TYPES).map(([k, v]) => `<button class="btn t-${k}" style="border-left:6px solid var(--k)" data-act="draw" data-type="${k}">${v}</button>`).join('')}<button class="btn" data-act="diceMenu">${ic('dice')}Lanzar D20</button><button class="btn" data-act="write">${ic('pencil')}Escribir pregunta</button></div></section>`;
-  if (q && ph !== 'none') h += `<details><summary class="btn quiet">${ic('wand')}Generar más preguntas</summary>${genForm()}</details>`;
+  if (q && ph !== 'none') h += `<details ${rev && !rest ? 'open' : ''}><summary class="btn quiet">${ic('wand')}Generar más preguntas</summary>${genForm()}</details>`;
   return h;
 }
 const tip = (text, label, icon, act = 'tip') => `<span class="tip"><button class="btn parch" data-act="${act}">${ic(icon)}${label}</button><span role="tooltip">${text}</span></span>`;
-const genForm = () => `<form class="stack" data-submit="gen"><div class="f2"><label>Tipo<select data-change="gtype">${[['random', 'Al azar'], ...Object.entries(E.Q_TYPES)].map(([k, v]) => `<option value="${k}" ${ui.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label>Categoría de la primera<input data-input="gcat" data-k="gcat" list="cats" value="${esc(ui.cat)}" placeholder="Al azar" maxlength="60"></label></div><datalist id="cats">${AI.allCats().map(c => `<option value="${esc(c)}">`).join('')}</datalist>${diff()}<div class="row"><button class="btn pri big" ${ui.busy ? 'disabled' : ''}>${ic('wand')}${ui.busy ? 'Creando preguntas' : AI.hasKey() ? 'Generar 5 con IA' : 'Usar 5 de reserva'}</button>${AI.hasKey() ? '' : '<button type="button" class="btn parch" data-act="settings">Poner clave de Gemini</button>'}</div></form>`;
+const typeOpts = v => [['Preguntas', t => !isGame(t)], ['Mini juegos', isGame]].map(([n, f]) => `<optgroup label="${n}">${Object.entries(E.Q_TYPES).filter(([k]) => f(k)).map(([k, t]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${isGame(k) ? GAMES[k].icon + ' ' : ''}${t}</option>`).join('')}</optgroup>`).join('');
+const regenBtn = rest => `<button class="btn parch" data-act="regen" ${ui.busy ? 'disabled' : ''}>${ic('rotate')}${ui.busy ? 'Creando' : 'Regenerar esta'}</button>${rest ? `<button class="btn parch" data-act="regenRest" ${ui.busy ? 'disabled' : ''}>${ic('rotate')}Regenerar las ${rest} que faltan</button>` : ''}`;
+const clockRow = s => `<div class="row">${S.timer ? `<div class="count" style="font-size:56px;color:var(--ink);text-shadow:none" data-count="${S.timer.until}"></div><button class="btn parch" data-act="timer" data-stop="1">Parar reloj</button>` : `<button class="btn parch" data-act="timer" data-s="${s}">${ic('timer')}Iniciar ${s + S.bonusTime} segundos</button>`}</div>`;
+// Mini juego por turnos: el host arranca el reloj y cuenta aciertos.
+function turnGame(q, rev, rest) {
+  const m = S.mg, t = m && S.teams[m.ti], p = m?.id && E.player(S, m.id), g = GAMES[q.type]; let h = `<p class="q">${esc(q.text)}</p>`;
+  if (!m) return h;
+  if (rev) return h + `<div class="ans">${esc(t.name)}: ${m.hits} de ${q.list.length}<br>${nl(E.answerText(q))}</div><div class="row"><button class="btn pri big" data-act="next">${ic('next')}${rest ? `Siguiente, quedan ${rest}` : 'Cerrar tanda'}</button></div>`;
+  if (!m.on) return h + `<p><b>¿Quién juega?</b> ${g.ve === 'actor' ? 'Solo su celular mostrará el reto.' : g.ve === 'todos' ? 'El reto sale en la TV.' : 'Tú le lees las preguntas.'}</p><div class="row">${S.teams.map((x, ti) => `<button class="pl" ${css(x)} data-act="mgWho" data-ti="${ti}" aria-pressed="${ti === m.ti}">${crest(x, 18)}${esc(x.name)}</button>`).join('')}</div><div class="row">${S.players.filter(x => x.ti === m.ti).map(x => `<button class="pl" ${css(t)} data-act="mgWho" data-ti="${m.ti}" data-id="${x.id}" aria-pressed="${x.id === m.id}">${esc(x.name)}${x.dev ? '' : ' (sin celular)'}</button>`).join('')}</div><div class="row"><button class="btn pri big" data-act="mgStart">${ic('timer')}Empezar, ${g.secs + S.bonusTime} segundos</button><button class="btn parch" data-act="next">${ic('next')}Pasar</button>${regenBtn(rest)}</div>`;
+  const x = q.list[m.i];
+  return h + `<div class="row"><div class="count" style="font-size:56px;color:var(--ink);text-shadow:none" data-count="${S.timer?.until || 0}"></div><b class="grow">${esc(p?.name || t.name)}: ${m.hits} ${m.hits === 1 ? 'acierto' : 'aciertos'}. Reto ${m.i + 1} de ${q.list.length}</b></div><div class="ans">${esc(x.p)}${x.no?.length ? `<br><small>Prohibido: ${x.no.map(esc).join(', ')}</small>` : ''}</div>${g.ve === 'actor' && !p?.dev ? '<p>No tiene celular: muéstrale el reto sin que lo vea su equipo.</p>' : ''}<div class="row"><button class="btn ok big" data-act="mgNext" data-ok="1">${ic('check')}¡Logrado!</button><button class="btn no big" data-act="mgNext">${ic('next')}Saltar</button><button class="btn parch" data-act="mgEnd">Terminar turno</button></div>`;
+}
+const genForm = () => `<form class="stack" data-submit="gen"><div class="f2"><label>Tipo<select data-change="gtype">${Object.entries(AI.MIXES).map(([k, v]) => `<option value="${k}" ${ui.type === k ? 'selected' : ''}>${v}</option>`).join('')}${typeOpts(ui.type)}</select></label><label>Categoría de la primera<input data-input="gcat" data-k="gcat" list="cats" value="${esc(ui.cat)}" placeholder="Al azar" maxlength="60"></label></div><datalist id="cats">${AI.allCats().map(c => `<option value="${esc(c)}">`).join('')}</datalist><div class="row"><b>¿Cuántas?</b><div class="seg">${[1, 2, 3, 5, 10].map(n => `<button type="button" data-act="gn" data-n="${n}" aria-pressed="${ui.n === n}" aria-label="Generar ${n}">${n}</button>`).join('')}</div></div>${diff()}<button type="button" class="btn parch" data-act="giros" aria-pressed="${S.giros !== false}">${ic('sparkles')}Sorpresas entre preguntas: ${S.giros === false ? 'no' : 'sí'}</button><div class="row"><button class="btn pri big" ${ui.busy ? 'disabled' : ''}>${ic('wand')}${ui.busy ? 'Creando' : AI.hasKey() ? `Generar ${ui.n} con IA` : `Usar ${ui.n} de reserva`}</button>${AI.hasKey() ? '' : '<button type="button" class="btn parch" data-act="settings">Poner clave de Gemini</button>'}</div></form>`;
 function buzzer() {
   const b = S.buzz, f = b.first; let h = '';
   if (f) {
@@ -141,7 +158,7 @@ function dock() {
   const mini = c => `<button class="mini t-${c.type}" data-act="card" data-uid="${c.uid}" data-k="c${c.uid}"><span aria-hidden="true">${esc(c.icon)}</span>${esc(c.name)}</button>`;
   const fx = S.effects;
   return `<button id="grip" data-grip aria-label="Cambiar ancho. Usa flechas" title="Arrastra para cambiar ancho"></button>
-  <section class="sec"><h2>Efectos activos</h2>${fx.length ? fx.map(e => `<div>${effSentence(S, e)}. <span class="muted">Por ${esc(e.by)}</span></div>${effChip(S, e)}`).join('') : '<p class="muted">Nadie bajo maldición ni bendición.</p>'}</section>
+  <section class="sec"><h2>Efectos activos</h2>${fx.length ? fx.map(e => `<div>${effSentence(S, e)}. <span class="muted">Por ${esc(e.by)}</span></div>${effChip(S, e)}`).join('') : '<p class="muted">Nadie tiene cartas activas.</p>'}</section>
   <section class="sec"><h2>Cartas en mano</h2>${S.teams.map((t, ti) => `<div class="own" ${css(t)}><h3>${crest(t, 20)}<span class="grow">${esc(t.name)}</span><button class="btn quiet icon" data-act="give" data-ti="${ti}" aria-label="Dar carta a ${esc(t.name)}">${ic('plus')}</button></h3>${t.hand.map(mini).join('')}${S.players.filter(p => p.ti === ti).map(p => `<div class="who"><span>${esc(p.name)}</span><button class="btn quiet icon" data-act="give" data-ti="${ti}" data-id="${p.id}" aria-label="Dar carta a ${esc(p.name)}">${ic('plus')}</button></div>${p.hand.map(mini).join('')}`).join('')}</div>`).join('')}</section>`;
 }
 function diceModal() {
@@ -165,7 +182,7 @@ function openConn() {
   if (!rules) RULES().then(t => { rules = t; if (modalId() === 'conn') openConn(); });
 }
 function openSettings() {
-  const t = ui.set, tabs = [['ia', 'IA'], ['bad', 'Maldiciones'], ['good', 'Bendiciones'], ['player', 'Guerrero'], ['dice', 'Dado'], ['cats', 'Categorías']];
+  const t = ui.set, tabs = [['ia', 'IA'], ['bad', 'Problemas'], ['good', 'Benditas'], ['player', 'Guerrero'], ['dice', 'Dado'], ['cats', 'Categorías']];
   let b;
   if (t === 'ia') { const n = AI.pendingCards(deck).length; b = `<label>Clave de Gemini<small>Se guarda solo en este navegador. Consíguela en aistudio.google.com</small><input type="password" autocomplete="off" data-change="key" value="${esc(store.get('gemini_api_key', ''))}"></label><div class="row"><button class="btn" data-act="testKey">Probar clave</button><span id="keymsg" role="status"></span></div><p>Modelo en uso: ${esc(store.get('gemini_model', 'automático'))}</p><hr style="border-color:var(--line)"><p>${n ? `${n} cartas tuyas aún sin efecto automático.` : 'Todas las cartas ya saben qué hacer.'} La IA lee cada carta una sola vez.</p>${n ? '<button class="btn" data-act="interpret">Enseñar cartas al juego</button>' : ''}`; }
   else if (t === 'cats') b = `<form class="row" data-submit="addCat"><input class="grow" style="width:auto" name="c" placeholder="Nueva categoría" maxlength="40" aria-label="Nueva categoría"><button class="btn pri">Agregar</button></form><div class="row">${store.json('trivia_custom_categories', []).map((c, i) => `<button class="chip good" data-act="delCat" data-i="${i}" aria-label="Quitar ${esc(c)}">${esc(c)} ${ic('x', 16)}</button>`).join('') || '<span class="muted">Sin categorías propias.</span>'}</div>`;
@@ -177,13 +194,13 @@ const cardForm = (t, i, c) => { const a = `data-t="${t}" data-i="${i}"`; return 
 const saveDeck = () => store.set('dnd_cards', JSON.stringify(deck));
 
 async function gen(opts) {
-  if (ui.busy) return; ui.busy = true; render();
+  if (ui.busy) return; ui.busy = true; render(); const n = opts.n || 1;
   try {
     let list;
     if (AI.hasKey()) list = await AI.generate({ ...opts, diff: S.diff });
-    else { let used = store.json('tol_bank', []); let pool = BANK.filter(q => !used.includes(q.pregunta) && (opts.type === 'random' || q.tipo === opts.type)); if (pool.length < (opts.n || 5)) { used = []; pool = BANK.filter(q => opts.type === 'random' || q.tipo === opts.type); } if (!pool.length) pool = BANK; const c = opts.cat?.trim().toLowerCase(); const first = c && pool.find(q => q.categoria.toLowerCase() === c); const pick = E.shuffle(pool.filter(q => q !== first)).slice(0, (opts.n || 5) - (first ? 1 : 0)); if (first) pick.unshift(first); if (c && !first) toast('Reserva sin esa categoría. Con clave de Gemini sí se puede.', true); store.set('tol_bank', JSON.stringify([...used, ...pick.map(q => q.pregunta)])); list = pick.map(E.normalizeQuestion).filter(Boolean); }
+    else { let used = store.json('tol_bank', []); const id = q => q.pregunta || JSON.stringify(q.lista[0]), fits = BANK.filter(q => AI.typeFits(opts.type, q.tipo)), all = fits.length ? fits : BANK; let pool = all.filter(q => !used.includes(id(q))); if (pool.length < n) { used = []; pool = all; } if (!fits.length || all.length < n) toast('La reserva tiene pocas de ese tipo. Con clave de Gemini hay más.', true); const c = opts.cat?.trim().toLowerCase(); const first = c && pool.find(q => q.categoria.toLowerCase() === c); const pick = E.shuffle(pool.filter(q => q !== first)).slice(0, n - (first ? 1 : 0)); if (first) pick.unshift(first); if (c && !first && !opts.done) toast('Reserva sin esa categoría. Con clave de Gemini sí se puede.', true); store.set('tol_bank', JSON.stringify([...used, ...pick.map(id)])); list = pick.map(E.normalizeQuestion).filter(Boolean); }
     ui.busy = false;
-    if (opts.insert) go('insert', { q: list[0] }); else { ui.cat = ''; go('queue', { list }); }
+    if (opts.done) opts.done(list); else if (opts.insert) go('insert', { q: list[0] }); else { ui.cat = ''; go('queue', { list }); }
     for (const q of list) if (q.type === 'image' && !q.imageUrl) AI.findImage(q.search || q.text).then(url => url && go('image', { qid: q.id, url }));
   } catch (e) { toast(e.message, true); } finally { ui.busy = false; render(); }
 }
@@ -209,7 +226,10 @@ const acts = {
   copyRules() { copy(rules, 'Reglas copiadas'); }, tv() { window.open(link('tv', S.room), 'tol-tv'); },
   tab(d) { ui.tab = d.k; render(); scrollTo(0, 0); }, dock() { if (innerWidth <= 1080) ui.tab = 'cards'; else ui.dock = !ui.dock; store.set('tol_dock', ui.dock ? '1' : '0'); render(); },
   log: openLog, history() { modal(`${head('Preguntas jugadas')}<ul class="log">${S.history.map(h => `<li>${ic(h.ok ? 'check' : 'x', 18)}<span><b>${esc(h.text)}</b><br>${nl(h.answer)}<br><span class="muted">${esc(h.who || S.teams[h.ti].name)}${h.ok ? `, +${h.pts}` : ', falló'}</span></span></li>`).join('') || '<li>Aún no hay preguntas jugadas.</li>'}</ul>`, { cls: 'md' }); },
-  gtype(d, el) { ui.type = el.value; }, gcat(d, el) { ui.cat = el.value; }, gen() { gen({ type: ui.type, cat: ui.cat }); },
+  gtype(d, el) { ui.type = el.value; }, gcat(d, el) { ui.cat = el.value; }, gen() { gen({ type: ui.type, cat: ui.cat, n: ui.n }); }, gn(d) { ui.n = +d.n; store.set('tol_n', ui.n); render(); }, giros() { go('giros'); },
+  regen() { const q = E.curQ(S); gen({ type: q.type, cat: q.cat, n: 1, done: l => go('swap', { qid: q.id, q: l[0] }) }); },
+  regenRest() { gen({ type: ui.type, n: S.queue.length - S.qi - 1, done: list => go('queue', { list, replace: true }) }); },
+  mgWho(d) { go('mgWho', { ti: d.ti, id: d.id }); }, mgStart() { go('mgStart'); }, mgNext(d) { go('mgNext', { ok: !!d.ok }); }, mgEnd() { go('mgEnd'); },
   asktype(d, el) { if (el.value) gen({ type: el.value, n: 1, insert: true }); }, dismiss() { go('dismissAsk'); },
   showQ() { go('showQ'); }, reveal() { go('reveal'); }, next() { go('next'); }, peek() { ui.peek = !ui.peek; render(); }, tip(d, el) { el.parentElement.classList.toggle('on'); },
   async hint() { if (S.hint) return go('hideHint'); const q = E.curQ(S); if (q.hint || !AI.hasKey()) { go('hint'); if (!S.hint) toast('Esta pregunta no trae pista. Pon clave de Gemini para crearla.', true); return; } ui.hinting = true; render(); try { const text = await AI.makeHint(q, E.answerText(q)); if (E.curQ(S) === q) go('hint', { text }); } catch (e) { toast(e.message, true); } ui.hinting = false; render(); },
@@ -226,7 +246,7 @@ const acts = {
   giveOne(d) { go('giveCard', { card: normalizeCard(deck[d.t][d.i], d.t), target: tgt(d) }); toast(`${deck[d.t][d.i].name} para ${E.targetName(S, tgt(d))}`); closeModal(); }, giveRnd(d) { if (deck[d.t].length) acts.giveOne({ ...d, i: Math.floor(Math.random() * deck[d.t].length) }); },
   effect(d) { const e = S.effects.find(x => x.id === d.id); if (e) modal(`${head(`<span class="grab" aria-hidden="true">${esc(e.icon)}</span> ${esc(e.name)}`)}<p>${esc(e.text)}</p><p>${effSentence(S, e)}. Por ${esc(e.by)}.</p><form class="f2" data-submit="setEff" data-id="${e.id}"><label>Cantidad<input type="number" name="n" min="1" max="60" value="${e.unit === 'preguntas' ? e.left || 1 : 3}"></label><label>Unidad<select name="u"><option value="preguntas">Preguntas</option><option value="minutos" ${e.unit === 'minutos' ? 'selected' : ''}>Minutos</option></select></label><button class="btn" style="align-self:end">Cambiar duración</button></form><button class="btn no" data-act="delEff" data-id="${e.id}">Quitar efecto</button>`); },
   setEff(d, f) { go('setEffect', { id: d.id, n: Math.max(1, +f.n.value || 1), unit: f.u.value }); closeModal(); }, delEff(d) { go('removeEffect', { id: d.id }); closeModal(); },
-  diceMenu() { modal(`${head('¿Quién lanza el D20?')}<p>Dado sale en la TV. 15 o más: bendición. 10 a 14: carta de dado. Menos: maldición.</p><div class="row"><button class="btn pri" data-act="diceFor" data-host="1">Lo lanzo yo</button>${everyone('diceFor')}</div>`); }, diceFor(d) { closeModal(); go('dice', { who: d.host ? null : tgt(d) }); }, roll(d) { go('diceRoll', { id: d.id }); }, diceClose() { go('diceClose'); },
+  diceMenu() { modal(`${head('¿Quién lanza el D20?')}<p>Dado sale en la TV. 15 o más: carta bendita. 10 a 14: carta de dado. Menos: carta problema.</p><div class="row"><button class="btn pri" data-act="diceFor" data-host="1">Lo lanzo yo</button>${everyone('diceFor')}</div>`); }, diceFor(d) { closeModal(); go('dice', { who: d.host ? null : tgt(d) }); }, roll(d) { go('diceRoll', { id: d.id }); }, diceClose() { go('diceClose'); },
   setTab(d) { ui.set = d.to; ui.openCard = null; openSettings(); }, key(d, el) { store.set('gemini_api_key', el.value.trim()); render(); },
   async testKey() { put('#keymsg', 'Probando'); try { put('#keymsg', `Clave sirve. ${(await AI.listModels()).length} modelos disponibles.`); } catch (e) { put('#keymsg', esc(e.message)); } },
   async interpret(d, el) { if (!AI.hasKey()) return toast('Falta clave de Gemini', true); el.disabled = true; el.textContent = 'Leyendo cartas'; try { await AI.interpretCards(deck); saveDeck(); toast('Cartas listas'); } catch (e) { toast(e.message, true); } openSettings(); },
@@ -234,6 +254,6 @@ const acts = {
   addCard() { const t = ui.set; deck[t].push(normalizeCard({ id: E.uid(), icon: '🃏', name: 'Carta nueva', effect: '', dur: { n: 1, unit: 'preguntas' } }, t)); ui.openCard = t + (deck[t].length - 1); saveDeck(); openSettings(); }, delCard(d) { if (confirm(`¿Borrar ${deck[d.t][d.i].name}?`)) { deck[d.t].splice(d.i, 1); ui.openCard = null; saveDeck(); openSettings(); } },
   resetDeck() { if (confirm('¿Restaurar estas cartas a las originales? Se pierden tus cambios en esta pestaña.')) { deck[ui.set] = DEFAULT_CARDS[ui.set].map(c => normalizeCard(c, ui.set)); saveDeck(); openSettings(); } },
   addCat(d, f) { const c = f.c.value.trim(); if (c) { store.set('trivia_custom_categories', JSON.stringify([...new Set([...store.json('trivia_custom_categories', []), c])])); openSettings(); } }, delCat(d) { const l = store.json('trivia_custom_categories', []); l.splice(d.i, 1); store.set('trivia_custom_categories', JSON.stringify(l)); openSettings(); },
-  write() { modal(`${head('Escribir pregunta')}<form class="stack" data-submit="wsave"><div class="f2"><label>Tipo<select name="t"><option value="multiple">Selección múltiple</option><option value="truefalse">Verdadero o falso</option><option value="order">Ordenar</option><option value="open">Abierta</option><option value="audio">Sonido</option><option value="mime">Mímica</option></select></label><label>Categoría<input name="c" required maxlength="60"></label></div><label>Pregunta<textarea name="p" required></textarea></label><label>Respuesta<small>Múltiple: una opción por línea, la primera es la correcta. Ordenar: una por línea, en orden correcto. Verdadero o falso: V o F.</small><textarea name="r" required></textarea></label><label>Pista<input name="h"></label><button class="btn pri">Poner como siguiente</button></form>`, { cls: 'md', soft: false }); },
-  wsave(d, f) { const l = f.r.value.split('\n').map(x => x.trim()).filter(Boolean); const q = E.normalizeQuestion({ tipo: f.t.value, categoria: f.c.value, pregunta: f.p.value, pista: f.h.value, opciones: l, correcta: l[0] }); if (!q) return toast('Faltan opciones para ese tipo', true); go('insert', { q }); closeModal(); },
+  write() { modal(`${head('Escribir pregunta')}<form class="stack" data-submit="wsave"><div class="f2"><label>Tipo<select name="t"><option value="multiple">Selección múltiple</option><option value="truefalse">Verdadero o falso</option><option value="order">Ordenar</option><option value="open">Abierta</option><option value="audio">Sonido</option>${Object.entries(GAMES).filter(([k]) => k !== 'tabu').map(([k, g]) => `<option value="${k}">${g.icon} ${g.name}</option>`).join('')}</select></label><label>Categoría<input name="c" required maxlength="60"></label></div><label>Pregunta<textarea name="p"></textarea></label><label>Respuesta<small>Múltiple: una opción por línea, la primera es la correcta. Ordenar: una por línea, en orden correcto. Verdadero o falso: V o F. Mini juegos por turnos: un reto por línea, y deja la pregunta vacía.</small><textarea name="r" required></textarea></label><label>Pista<input name="h"></label><button class="btn pri">Poner como siguiente</button></form>`, { cls: 'md', soft: false }); },
+  wsave(d, f) { const l = f.r.value.split('\n').map(x => x.trim()).filter(Boolean); const q = E.normalizeQuestion({ tipo: f.t.value, categoria: f.c.value, pregunta: f.p.value, pista: f.h.value, opciones: l, correcta: l[0] }); if (!q) return toast('Falta la pregunta o faltan opciones para ese tipo', true); go('insert', { q }); closeModal(); },
 };
