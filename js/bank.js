@@ -38,6 +38,8 @@ export const BANK = [
   { tipo: 'emojis', categoria: 'Refranes', pregunta: '🐶🗣️🚫🦷', correcta: 'Perro que ladra no muerde', pista: 'Habla de quien amenaza mucho y hace poco.' },
   { tipo: 'letra', categoria: 'Música', pregunta: 'Ay, ay, ay, ay, canta y no ____', correcta: 'llores', explicacion: 'Cielito lindo, tradicional mexicana.', busqueda: 'Cielito lindo tradicional', pista: 'Es lo contrario de reír.' },
   { tipo: 'letra', categoria: 'Música', pregunta: 'La cucaracha, la cucaracha, ya no puede ____', correcta: 'caminar', explicacion: 'La cucaracha, tradicional.', busqueda: 'La cucaracha canción tradicional', pista: 'Le faltan las patitas para hacerlo.' },
+  // Precios aproximados de Medellín: el host puede corregirlos antes de cerrar.
+  ...[['Restaurante', 'Una bandeja paisa en un restaurante típico', 38000], ['Restaurante', 'Un almuerzo corriente con sopa y jugo', 17000], ['Servicios', 'Un corte de cabello en una barbería de barrio', 20000], ['Mercado', 'Una libra de café molido de supermercado', 18000], ['Mercado', 'Una canasta de 30 huevos', 18000], ['Salidas', 'Una entrada a cine un fin de semana, sin combo', 18000]].map(([categoria, pregunta, p]) => ({ tipo: 'precio', categoria, pregunta, correcta: String(p) })),
   { tipo: 'duelo', categoria: 'Equilibrio', pregunta: 'Sostengan una cuchara en la nariz sin usar las manos.', correcta: 'Gana a quien se le caiga de último.', pista: 'Echar aliento a la cuchara ayuda.' },
   { tipo: 'duelo', categoria: 'Pulso', pregunta: 'Armen la torre de monedas más alta que puedan con una sola mano.', correcta: 'Gana la torre más alta al terminar el reloj.', pista: 'Las más grandes van abajo.' },
 ];

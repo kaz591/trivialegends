@@ -55,12 +55,12 @@ export const typeFits = (sel, t) => sel === 'random' || (sel === 'games' ? isGam
 export { MIXES };
 const RANDOM = ['multiple', 'multiple', 'multianswer', 'truefalse', 'order', 'matching', 'open', 'numeric', 'fill', 'image'];
 // Categoría manual aplica SOLO a la primera. Las demás: categorías distintas al azar.
-export function planBatch({ type = 'random', cat = '', n = 5, rnd = Math.random }) {
+export function planBatch({ type = 'random', cat = '', n = 5, own = false, rnd = Math.random }) { // own: solo las categorías propias del host
   const quiz = shuffle(RANDOM, rnd), games = shuffle(Object.keys(GAMES), rnd), par = rnd() < .5 ? 0 : 1; // mezcla: uno y uno
   const tipo = i => type === 'random' ? (i % 2 === par ? games : quiz)[(i >> 1) % 10] : type === 'games' ? games[i % games.length] : type === 'quiz' ? quiz[i % quiz.length] : type;
-  const cats = shuffle(allCats().filter(c => c.toLowerCase() !== cat.trim().toLowerCase()), rnd);
-  const temas = shuffle(TEMAS.filter(c => c.toLowerCase() !== cat.trim().toLowerCase()), rnd), used = new Set();
-  const tema = t => { const l = isGame(t) ? temas : cats, c = l.find(x => !used.has(x)) || l[0]; used.add(c); return c; };
+  const mias = own ? store.json('trivia_custom_categories', []) : [], libre = l => shuffle((mias.length ? mias : l).filter(c => c.toLowerCase() !== cat.trim().toLowerCase()), rnd);
+  const cats = libre(allCats()), temas = libre(TEMAS), used = new Set();
+  const tema = t => { const l = !mias.length && GAMES[t]?.temas ? shuffle(GAMES[t].temas, rnd) : isGame(t) ? temas : cats, c = l.find(x => !used.has(x)) || l[Math.floor(rnd() * l.length)] || cat.trim(); used.add(c); return c; };
   return Array.from({ length: n }, (_, i) => { const t = tipo(i); return { tipo: t, categoria: i === 0 && cat.trim() ? cat.trim() : tema(t) }; });
 }
 const askKey = q => (isTurn(q.type) ? q.list.map(x => x.p).join(', ') : q.text).slice(0, 70);

@@ -22,11 +22,15 @@ export const ACTIONS = {
   dicecurse: 'D20: carta problema al equipo líder',
   dicetime: 'D20: segundos extra para el último',
   diceduel: 'D20 entre equipos, el mayor elige tipo',
+  duel: 'Solo quien la usa y un rival timbran en una pregunta',
+  mirror: 'La próxima carta problema regresa a quien la envió',
+  bet: 'Próxima respuesta: doble si acierta, pierde 2 puntos si falla',
+  mission: 'Recibe una misión secreta',
   manual: 'El host la aplica de palabra',
 };
 export const TYPES = { bad: 'Carta problema', good: 'Carta bendita', player: 'Guerrero', dice: 'Dado' };
-const c = (id, icon, name, effect, action, n = 1, unit = 'preguntas', target = 'self', val = 0) =>
-  ({ id, icon, name, effect, action, dur: { n, unit }, target, val });
+const c = (id, icon, name, effect, action, n = 1, unit = 'preguntas', target = 'self', val = 0, secret = false) =>
+  ({ id, icon, name, effect, action, dur: { n, unit }, target, val, secret }); // secret: no se puede revelar ni sale en la TV
 
 export const DEFAULT_CARDS = {
   bad: [
@@ -40,6 +44,15 @@ export const DEFAULT_CARDS = {
     c('b8','👃','Dedo en la Nariz','Respondan con un dedo en la nariz, sin quitarlo.','restrict',1,'preguntas','player'),
     c('b9','🦩','Un Solo Pie','Párense en un solo pie al responder.','restrict',1,'preguntas','any'),
     c('b10','👏','Palmada Ritual','Aplaudan 3 veces antes de cada respuesta. Si no, no vale.','restrict','d20','preguntas','any'),
+    c('b11','🐢','Cámara Lenta','Hablen y muévanse en cámara lenta al responder.','restrict',1,'preguntas','any'),
+    c('b12','🎤','Todo Cantado','Solo valen las respuestas cantadas.','restrict',1,'preguntas','any'),
+    c('b13','🗿','Cara de Piedra','Prohibido reír. Quien se ría hace perder 1 punto a su equipo.','restrict',2,'preguntas','team'),
+    c('b14','📺','Final de Telenovela','Responde llorando, como en el último capítulo.','restrict',1,'preguntas','player'),
+    c('b15','🦜','El Eco','Repite la última palabra de cada frase que te digan.','restrict',3,'minutos','player'),
+    c('b16','👑','Su Majestad','Llamen "su majestad" a los rivales cada vez que les hablen.','restrict',2,'preguntas','team'),
+    c('b17','💪','Codo Valiente','Solo puedes timbrar con el codo.','restrict',2,'preguntas','player'),
+    c('b18','👂','Tic Misterioso','Tócate la oreja antes de cada respuesta. No puedes explicar por qué.','restrict',3,'preguntas','player',0,true),
+    c('b19','🙊','Palabra Vetada','No puedes decir "yo". Cada vez que lo digas, tu equipo pierde 1 punto.','restrict',5,'minutos','player',0,true),
   ],
   good: [
     c('g1','✂️','Eliminar 2 Opciones','Desaparecen 2 opciones incorrectas.','eliminate',1,'uso'),
@@ -52,6 +65,11 @@ export const DEFAULT_CARDS = {
     c('g8','⏰','+30 Segundos','30 segundos más en ronda relámpago.','time',1,'uso','self',30),
     c('g9','🛡','Anular Problema','Quita toda carta problema activa del equipo.','cleanse',1,'uso'),
     c('g10','⚔️','Robar Turno','Toman la palabra antes de que termine la lectura.','steal',1,'uso'),
+    c('g11','🪙','Cofre Escondido','El equipo gana 2 puntos.','points',1,'uso','self',2),
+    c('g12','🎰','Doble o Nada','Próxima respuesta: vale doble si aciertan. Si fallan, pierden 2 puntos.','bet',1,'uso'),
+    c('g13','🪞','Escudo Espejo','La próxima carta problema regresa a quien la envió.','mirror',1,'uso','self',0,true),
+    c('g14','🧲','Imán Silencioso','Roban 1 punto a un rival. La TV no dice quién fue.','stealpoints',1,'uso','team',1,true),
+    c('g15','📞','Llamada a un Amigo','30 segundos para llamar a quien quieran y pedir ayuda.','manual',1,'uso'),
   ],
   player: [
     c('p1','⏭','Pasar Pregunta','Pasa la pregunta sin penalización.','skip',1,'uso'),
@@ -60,6 +78,12 @@ export const DEFAULT_CARDS = {
     c('p4','🛡','Inmunidad','Tu próximo error no cuenta.','immunity',1,'uso'),
     c('p5','⚡','Timbre VIP','Ganas todo empate de timbre.','vip',1,'preguntas'),
     c('p6','😈','Problema al Rival','Un rival recibe una carta problema al azar.','curse',1,'preguntas','player'),
+    c('p7','🤺','Duelo Personal','Reta a un rival: solo ustedes dos timbran en una pregunta.','duel',1,'uso','player'),
+    c('p8','🎰','Todo o Nada','Tu próxima respuesta vale doble. Si fallas, tu equipo pierde 2 puntos.','bet',1,'uso'),
+    c('p9','🪞','Espejo Oculto','La próxima carta problema que te lancen regresa a quien la envió.','mirror',1,'uso','self',0,true),
+    c('p10','🥷','Ladrón Silencioso','Roba 1 punto a un equipo rival. La TV no dice quién fue.','stealpoints',1,'uso','team',1,true),
+    c('p11','📣','Última Palabra','Quítale la palabra a quien timbró primero.','steal',1,'uso'),
+    c('p12','📜','Contrato Secreto','Recibes una misión secreta que da puntos de victoria.','mission',1,'uso','self',0,true),
   ],
   dice: [
     c('d1','🐉','Decreto del Dragón','D20 decide cuántos aciertos ganan la ronda.','dicestreak',1,'uso'),
@@ -87,7 +111,7 @@ export function normalizeCard(k, type) {
   const d = DEF[k.id];
   if (d && VIEJO[k.id] === k.name) k = { ...k, name: d.name, effect: /maldici/i.test(k.effect || k.desc) ? d.effect : k.effect || k.desc, actionFor: undefined };
   const o = { id: k.id, icon: k.icon || '🃏', name: k.name || 'Sin nombre', effect: k.effect || k.desc || '', type,
-    action: k.action, target: k.target, val: k.val || 0, dur: k.dur, actionFor: k.actionFor };
+    action: k.action, target: k.target, val: k.val || 0, secret: !!(k.secret ?? d?.secret), dur: k.dur, actionFor: k.actionFor };
   if (!o.dur) o.dur = (d && !k.duration) || (d && d.name === k.name) ? { ...d.dur } : parseDur(k.duration);
   if (k.usesDice && !k.dur && type !== 'dice') o.dur.n = 'd20';
   if (!o.target) o.target = (k.isAffliction && k.afflictTarget !== 'none' && k.afflictTarget) || (d && d.target) || (type === 'bad' ? 'any' : 'self');
@@ -98,7 +122,10 @@ export function normalizeCard(k, type) {
 }
 export function normalizeDeck(raw) {
   const out = {};
-  for (const t of Object.keys(TYPES)) out[t] = (raw?.[t] || DEFAULT_CARDS[t]).map(k => normalizeCard(k, t));
+  // Mazo guardado antes de la versión 2: suma una vez las cartas nuevas del juego. Después, si el host las borra, no vuelven.
+  const vieja = id => +id.slice(1) <= { b: 10, g: 10, p: 6, d: 5 }[id[0]];
+  const con = t => !raw?.[t] ? DEFAULT_CARDS[t] : raw.v >= 2 ? raw[t] : [...raw[t], ...DEFAULT_CARDS[t].filter(d => !vieja(d.id) && !raw[t].some(k => k.id === d.id))];
+  for (const t of Object.keys(TYPES)) out[t] = con(t).map(k => normalizeCard(k, t));
   return out;
 }
 export const durText = d => !d || d.unit === 'uso' ? '1 uso'

@@ -14,7 +14,25 @@ export const GAMES = {
   emojis: { icon: '😜', name: 'Descifra los emojis', regla: '¿Qué se esconde en estos emojis?', pide: '"correcta":"película, canción, serie o refrán famoso". La pregunta son SOLO de 3 a 6 emojis que lo representan, sin texto' },
   letra: { icon: '🎤', name: 'Llena la letra', regla: 'Completa los espacios. Vale cantarla.', pide: '"correcta":"palabras que faltan, en orden","explicacion":"título y artista","busqueda":"título artista audio oficial". La pregunta es UN solo verso corto y real, de 12 palabras como máximo, de una canción famosísima en Latinoamérica, con 1 a 3 palabras reemplazadas por ____. Solo la frase más repetida del coro, la que canta todo el mundo, mejor si contiene el título. En "revision" escribe primero esa frase entera y qué artista la canta; si no la sabes palabra por palabra, usa otra canción más famosa' },
   duelo: { icon: '🤸', name: 'Reto en vivo', secs: 30, regla: 'Pasa uno por equipo. El host decide quién gana.', pide: '"correcta":"cómo se decide quién gana, en 1 frase", siempre presente. La "pregunta" es la orden completa, que dice qué hacer y con qué objeto (como "Doblen una servilleta en forma de barco"): un reto divertido para uno de cada equipo a la vez, de 30 segundos, que pueda hacer alguien de 70 años sin riesgo, sentado o de pie, corto de explicar, sin caminar, correr, fuego, vidrio, cosas filosas ni nada en la boca, con objetos que hay en cualquier casa' },
+  precio: { icon: '🏷️', name: 'El precio es correcto', secs: 45, temas: ['Mercado', 'Restaurante', 'Transporte', 'Ropa', 'Tecnología', 'Hogar', 'Servicios', 'Salidas'], regla: '¿Cuánto cuesta en Medellín? Escribe el precio en tu celular. Gana el más cercano sin pasarse.', pide: '"correcta":"precio típico en pesos colombianos, solo el número". La pregunta nombra UN producto o servicio concreto que se compra en Medellín, Colombia, con marca, tamaño o lugar para que el precio sea claro (como "Una bandeja paisa en un restaurante típico"), sin decir el precio. Usa precios actuales de Medellín' },
 };
+// Misiones secretas. k = el motor la cuenta sola hasta goal; sin k, el jugador avisa y el host juzga.
+export const MISIONES = [
+  { text: 'Acierta 2 preguntas seguidas.', pts: 3, k: 'racha', goal: 2 },
+  { text: 'Timbra primero 3 veces.', pts: 2, k: 'timbre', goal: 3 },
+  { text: 'Logra 3 aciertos en un solo mini juego.', pts: 3, k: 'mini', goal: 1 },
+  { text: 'Usa 2 cartas.', pts: 2, k: 'carta', goal: 2 },
+  { text: 'Acierta una pregunta que otro equipo haya fallado.', pts: 3, k: 'robo', goal: 1 },
+  { text: 'Haz que un rival diga la palabra "obvio".', pts: 3 },
+  { text: 'Logra que alguien te choque la mano sin pedírselo.', pts: 2 },
+  { text: 'Di "aguacate" en tres frases distintas sin que nadie pregunte por qué.', pts: 3 },
+  { text: 'Consigue que un rival te sirva algo de tomar.', pts: 3 },
+  { text: 'Haz que dos personas canten contigo.', pts: 3 },
+  { text: 'Convence a un rival de cambiar su respuesta.', pts: 4 },
+  { text: 'Haz reír al host a carcajadas.', pts: 2 },
+  { text: 'Logra que alguien cuente una anécdota de su infancia.', pts: 2 },
+  { text: 'Haz que un rival te dé la razón en voz alta.', pts: 3 },
+];
 // Temas de fiesta: con categorías de examen (Medicina, Matemáticas) los juegos salían como tarea.
 export const TEMAS = ['Cine', 'Música', 'Comida', 'Vida diaria', 'Animales', 'Familia', 'Viajes', 'Fiestas', 'Los 90 y 2000', 'Telenovelas', 'Oficios', 'Famosos'];
 export const isGame = t => !!GAMES[t];
@@ -29,5 +47,6 @@ export const GIROS = {
   estatua: ['🗿', 'Estatua viviente', '{x} solo puede moverse para timbrar, hasta la próxima pregunta.'],
   dado: ['🎲', 'El dado llama', '{x} debe lanzar el D20.'],
   impuesto: ['👑', 'Impuesto real', '{x} va ganando: entrega 1 punto al último lugar.'],
+  mision: ['📜', 'Mensajero nocturno', 'Alguien acaba de recibir una misión secreta. ¿Quién será?'],
   trueque: ['🔀', 'Trueque', 'Los equipos se pasan sus cartas entre ellos.'],
 };
