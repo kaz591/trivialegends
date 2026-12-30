@@ -59,7 +59,7 @@ function mid() {
   if (S.mg) { const t = S.teams[S.mg.ti]; h += `<div class="first" ${css(t)}>${ic('drama', 40)}<strong>${esc(S.mg.id ? targetName(S, S.mg) : t.name)}</strong>${S.mg.id ? `<span>juega por ${esc(t.name)}</span>` : ''}</div>`; }
   if (!f && !S.buzz.open && !S.mg && S.qPhase !== 'revealed') h += listos();
   if (!q) h += '<section class="leaf only"><h2 class="cat">Prepárense</h2><p class="q">Viene la próxima tanda</p></section>';
-  else if (!q.text) h += `<section class="leaf only"><p class="q">${GAMES[q.type] ? `Mini juego: ${GAMES[q.type].icon} ${esc(GAMES[q.type].name)}` : 'Próxima categoría'}</p><h2 class="cat">${esc(q.cat)}</h2></section>`;
+  else if (!q.text) h += `<section class="leaf only"><p class="q">${q.para != null ? `Rescate para ${esc(S.teams[q.para].name)}: ${GAMES[q.type].icon} ${esc(GAMES[q.type].name)}` : GAMES[q.type] ? `Mini juego: ${GAMES[q.type].icon} ${esc(GAMES[q.type].name)}` : 'Próxima categoría'}</p><h2 class="cat">${esc(q.cat)}</h2></section>`;
   else if (S.mg) h += juego(q);
   else if (S.mj && esGrupo(q.type)) h += grupo(q);
   else {

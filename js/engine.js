@@ -32,7 +32,7 @@ export function newGame(S, now = Date.now(), keep = false) { // keep: revancha c
   const players = keep ? S.players.map(({ id, dev, ti, name }) => ({ id, dev, ti, name, correct: 0, hand: [] })) : [];
   if (!keep) teams.forEach((t, ti) => { for (let i = 0; i < S.perTeam; i++) players.push({ id: uid(), dev: null, ti, name: `Jugador ${i + 1}`, correct: 0, hand: [] }); });
   Object.assign(S, { gameId: uid(), phase: 'lobby', teams, players, queue: [], qi: -1, qPhase: 'none', effects: [], selected: players.map(p => p.id),
-    buzz: { open: false, id: null, first: null }, failed: [], pick: null, props: [], dice: null, diceQ: [], draw: null, hint: null, notes: [], ask: null,
+    buzz: { open: false, id: null, first: null }, failed: [], pick: null, props: [], miss: [], dice: null, diceQ: [], draw: null, hint: null, notes: [], ask: null,
     lastScore: null, event: null, timer: null, bonusTime: 0, race: null, duel: null, pts: null, mg: null, mgTi: null, guess: [], mj: null, mjTi: null, only: null, prevSel: null, giros: S.giros !== false, log: [], history: [], startedAt: now });
   return S;
 }
@@ -191,9 +191,10 @@ function endGame(S, C) {
 }
 // ---------- lo que sale al azar espera al host ----------
 // k: sorpresa de GIROS, 'mision', o carta 'bad' | 'good' | 'player'. Nada se aplica ni sale en TV hasta propOk.
-export const propKinds = x => x.k === 'player' || (x.k === 'mision' && !x.giro) ? ['player'] : GIROS[x.k]?.[3] || ['team', 'player'];
+export const propKinds = x => x.k === 'rescate' ? [] : x.k === 'player' || (x.k === 'mision' && !x.giro) ? ['player'] : GIROS[x.k]?.[3] || ['team', 'player'];
 function fill(S, C, x) {
   const pick = l => l[Math.floor(C.rnd() * l.length)];
+  if (x.k === 'rescate') { x.q = C.reto?.(x.q?.type); if (x.q) x.q.para = x.to.ti; return !!x.q; }
   if (x.giro) {
     const r = rank(S), con = S.players.filter(p => p.dev), l = con.length ? con : S.players;
     x.k = pick(Object.keys(GIROS).filter(k => k !== x.k && !(k === 'impuesto' && !(r[0].s > r[1].s)) && !(k === 'trueque' && !S.teams.some(t => t.hand.length)) && !(k === 'mision' && !l.some(p => !p.mis)) && !(['estatua', 'dado'].includes(k) && !l.length)));
@@ -204,7 +205,15 @@ function fill(S, C, x) {
   return !(tipo && !x.card) && !(x.k === 'mision' && !x.mis);
 }
 function propose(S, C, x) { x.id = uid(); if (!fill(S, C, x)) return false; (S.props ||= []).push(x); return true; }
+const mete = (S, C, q) => { S.queue.splice(S.qi + 1, 0, q); if (S.qPhase === 'none') { S.qi = S.queue.length - 2; advance(S, C); } };
+// Rescate: a las 2 erradas, el host recibe un mini juego donde juega solo ese equipo.
+export const ERRADAS = 2;
+function fallo(S, C, ti) {
+  S.miss ||= []; S.miss[ti] = (S.miss[ti] || 0) + 1;
+  if (S.miss[ti] >= ERRADAS && !S.props?.some(x => x.k === 'rescate' && x.to.ti === ti) && propose(S, C, { k: 'rescate', to: { ti }, why: `${S.teams[ti].name} lleva ${S.miss[ti]} erradas` })) S.miss[ti] = 0;
+}
 function applyProp(S, C, x, to) {
+  if (x.k === 'rescate') { mete(S, C, x.q); log(S, 'wand', `Rescate para ${S.teams[x.to.ti].name}: ${GAMES[x.q.type].name}`, C.now); return true; }
   const no = m => { C.toast?.(m, true); return false; }, kinds = propKinds(x), p = to?.id && player(S, to.id);
   if (to && (!S.teams[to.ti] || (to.id && p?.ti !== to.ti) || !kinds.includes(to.id ? 'player' : 'team'))) return no('Elige a otro');
   if (!to && kinds.length && x.k !== 'lluvia') return no('Elige a quién');
@@ -326,7 +335,7 @@ const HOST = {
   end(S) { S.phase = 'end'; resetBuzz(S); S.dice = null; },
   setDiff(S, a) { S.diff = +a.n; },
   queue(S, a, C) { S.qi = Math.min(S.qi, S.queue.length - 1); const rest = S.queue.slice(0, Math.min(S.qi + 1, S.queue.length)); const live = ['category', 'question'].includes(S.qPhase); S.queue = a.replace ? [...rest, ...a.list] : [...S.queue, ...a.list]; if (!live && !a.replace) advance(S, C); },
-  swap(S, a) { const i = S.queue.findIndex(x => x.id === a.qid); if (i !== S.qi || !['category', 'question'].includes(S.qPhase)) return; S.queue[i] = a.q; S.qPhase = 'category'; S.failed = []; S.hint = null; S.timer = null; S.mg = null; S.guess = []; S.mj = null; resetBuzz(S); }, // regenerar la pregunta en juego
+  swap(S, a) { const i = S.queue.findIndex(x => x.id === a.qid); if (i !== S.qi || !['category', 'question'].includes(S.qPhase)) return; a.q.para = S.queue[i].para; S.queue[i] = a.q; S.qPhase = 'category'; S.failed = []; S.hint = null; S.timer = null; S.mg = null; S.guess = []; S.mj = null; resetBuzz(S); }, // regenerar la pregunta en juego
   mission(S, a, C) { giveMission(S, C, player(S, a.id), 'La pediste tú'); },
   propOk(S, a, C) { const x = S.props?.find(x => x.id === a.id); if (x && applyProp(S, C, x, a.target)) S.props = S.props.filter(y => y !== x); },
   propNew(S, a, C) { const x = S.props?.find(x => x.id === a.id); if (x && !fill(S, C, x)) S.props = S.props.filter(y => y !== x); },
@@ -346,10 +355,10 @@ const HOST = {
   mgNext(S, a, C) { const m = inGame(S), q = curQ(S); if (!m || !m.on) return; if (a.ok) { m.hits++; milestone(S, C, m.ti, score(S, C, m.ti, gamePts(S), GAMES[q.type].name)); }
     if (++m.i >= q.list.length) endGame(S, C); else if (GAMES[q.type].cada) clock(S, C, GAMES[q.type].secs); },
   mgEnd(S, a, C) { if (inGame(S)) endGame(S, C); },
-  insert(S, a, C) { S.queue.splice(S.qi + 1, 0, a.q); S.ask = null; if (S.qPhase === 'none') { S.qi = S.queue.length - 2; advance(S, C); } },
+  insert(S, a, C) { S.ask = null; mete(S, C, a.q); },
   dismissAsk(S) { S.ask = null; },
   mj(S, a, C) { grupo.host(S, a, C); },
-  showQ(S, a, C) { if (S.qPhase === 'category') { S.qPhase = 'question'; S.event = null; if (isTurn(curQ(S).type)) turn(S); if (grupo.esGrupo(curQ(S).type)) grupo.abre(S, C); } },
+  showQ(S, a, C) { if (S.qPhase === 'category') { S.qPhase = 'question'; S.event = null; if (isTurn(curQ(S).type)) turn(S, curQ(S).para); if (grupo.esGrupo(curQ(S).type)) grupo.abre(S, C); } },
   reveal(S) { if (curQ(S)) { S.qPhase = 'revealed'; S.buzz.open = false; } },
   next(S, a, C) { if (S.qPhase !== 'none' || S.qi + 1 < S.queue.length) advance(S, C); },
   image(S, a) { const q = S.queue.find(x => x.id === a.qid); if (q) q.imageUrl = a.url; },
@@ -373,7 +382,7 @@ const HOST = {
       avance(S, C, p, 'racha'); if (S.failed.length) avance(S, C, p, 'robo'); if (p && S.diff === 3) giveMission(S, C, p, `${p.name} acertó una difícil`); // pregunta difícil acertada: misión secreta
     } else if (useEffect(S, C, 'immunity', ti, id)) { resetBuzz(S); }
     else if (useEffect(S, C, 'second', ti, id)) { log(S, 'rotate', `${who || S.teams[ti].name} intenta otra vez`, C.now); }
-    else { hist(false, 0); log(S, 'x', `${who || S.teams[ti].name} falla`, C.now); S.failed.push(ti); avance(S, C, p, 'racha', 0); if (useEffect(S, C, 'bet', ti, id)) score(S, C, ti, -2, 'Doble o nada'); resetBuzz(S);
+    else { hist(false, 0); log(S, 'x', `${who || S.teams[ti].name} falla`, C.now); S.failed.push(ti); fallo(S, C, ti); avance(S, C, p, 'racha', 0); if (useEffect(S, C, 'bet', ti, id)) score(S, C, ti, -2, 'Doble o nada'); resetBuzz(S);
       if (S.teams.every((_, i) => S.failed.includes(i))) S.qPhase = 'revealed'; }
   },
   adjust(S, a, C) { score(S, C, +a.ti, +a.n, 'Host'); log(S, 'pencil', `Host ajusta ${S.teams[a.ti].name}: ${a.n > 0 ? '+' : ''}${a.n}`, C.now); },
@@ -451,7 +460,7 @@ export function dispatch(S, a, C = {}, from = null) {
 export function publicView(S, now = Date.now()) {
   if (S.phase === 'setup') return { phase: 'setup', gameId: S.gameId, now };
   const q = curQ(S), open = ['question', 'revealed'].includes(S.qPhase), rev = S.qPhase === 'revealed';
-  const pq = q && S.qPhase !== 'none' ? { id: q.id, cat: q.cat, type: q.type } : null;
+  const pq = q && S.qPhase !== 'none' ? { id: q.id, cat: q.cat, type: q.type, para: q.para ?? null } : null;
   if (pq && open) Object.assign(pq, { text: q.type === 'lightning' ? q.list[q.li].p : q.type === 'audio' ? q.text || 'Escucha y adivina' : q.text,
     options: q.options || null, gone: q.gone, left: q.left || null, right: q.right || null, imageUrl: q.imageUrl || '' });
   if (pq && rev) Object.assign(pq, { answer: answerText(q), ok: q.answer || null, expl: q.expl });

@@ -13,7 +13,12 @@ let S, net, status = 'connecting', online = new Set(), deck = normalizeDeck(stor
 const ui = { tab: 'q', dock: store.get('tol_dock', '1') === '1', w: +store.get('tol_dockw', 340), type: 'random', n: +store.get('tol_n', 1) || 1, cat: '', busy: 0, read: 0, peek: false, dockTab: 'inv', set: 'juego' };
 let misiones = store.json('tol_misiones', null) || MISIONES.map(m => ({ ...m }));
 if (store.get('tol_mis_v') !== '2') { misiones.push(...MISIONES.filter(m => m.k === 'trampa' && !misiones.some(x => x.text === m.text)).map(m => ({ ...m }))); store.set('tol_misiones', JSON.stringify(misiones)); store.set('tol_mis_v', '2'); } // lista guardada antes de las trampas: las suma una vez
-const C = () => ({ deck, missions: misiones, now: Date.now(), toast });
+const C = () => ({ deck, missions: misiones, now: Date.now(), toast, reto });
+function reto(no) { // reto de la reserva para el rescate, sin repetir hasta agotarla
+  const id = q => JSON.stringify(q.lista[0]), all = BANK.filter(q => isTurn(q.tipo) && q.tipo !== no); let used = store.json('tol_bank', []), l = all.filter(q => !used.includes(id(q)));
+  if (!l.length) { l = all; used = used.filter(u => !all.some(q => id(q) === u)); }
+  const q = E.shuffle(l)[0]; store.set('tol_bank', JSON.stringify([...used, id(q)])); return E.normalizeQuestion(q);
+}
 const T = t => t.id ? `data-id="${t.id}" data-ti="${t.ti}"` : `data-ti="${t.ti}"`;
 const tgt = d => d.id ? { ti: +d.ti, id: d.id } : { ti: +d.ti };
 const css = t => `style="--c:${esc(t.color)}"`;
@@ -222,8 +227,8 @@ function openLog() { ui.read = S.log.length; modal(`${head('Registro de la parti
 const TV = { qr: ['QR y código', 'En la sala de espera siempre salen'], teams: ['Equipos y puntos'], fx: ['Cartas activas'], who: ['Campeones'], opts: ['Opciones de respuesta', 'Para que las leas tú'], clock: ['Reloj'], cards: ['Anuncios de cartas y sorpresas'], pts: ['Cuánto vale la pregunta'], net: ['Estado de conexión'], velas: ['Velas flotando'] };
 // Todo lo que sale al azar pasa por aquí: el host lo ve, lo cambia y toca a quién le cae.
 function propBox(x) {
-  const g = x.giro && GIROS[x.k], kinds = E.propKinds(x), a = `data-p="${x.id}"`, tit = g ? `Sorpresa: ${g[1]}` : x.mis ? 'Misión secreta' : TYPES[x.k];
-  return `<section class="prop"><b>${g ? esc(g[0]) + ' ' : ''}${esc(tit)}. Espera tu aprobación</b>${x.why ? `<span class="muted">${esc(x.why)}</span>` : ''}${g ? `<span>${esc(g[2].replace('{x}', 'Quien elijas'))}</span>` : ''}${x.card ? `<span><b>${esc(x.card.icon)} ${esc(x.card.name)}.</b> ${esc(x.card.effect)}</span>` : ''}${x.mis ? `<label>${x.mis.k === 'trampa' ? `🪤 Carta trampa: quien caiga pierde ${x.mis.pts}` : `Da ${x.mis.pts} puntos`}<select data-change="propMis" data-p="${x.id}">${misiones.map((m, i) => m.text ? `<option value="${i}" ${m.text === x.mis.text ? 'selected' : ''}>${m.k === 'trampa' ? '🪤 ' : ''}${esc(m.text)}</option>` : '').join('')}</select></label>` : ''}
+  const g = x.giro && GIROS[x.k], kinds = E.propKinds(x), a = `data-p="${x.id}"`, tit = g ? `Sorpresa: ${g[1]}` : x.mis ? 'Misión secreta' : x.k === 'rescate' ? `Rescate para ${S.teams[x.to.ti].name}` : TYPES[x.k];
+  return `<section class="prop"><b>${g ? esc(g[0]) + ' ' : ''}${esc(tit)}. Espera tu aprobación</b>${x.why ? `<span class="muted">${esc(x.why)}</span>` : ''}${g ? `<span>${esc(g[2].replace('{x}', 'Quien elijas'))}</span>` : ''}${x.k === 'rescate' ? `<span><b>${GAMES[x.q.type].icon} ${esc(GAMES[x.q.type].name)}.</b> Juega solo ese equipo, después de esta pregunta.</span>` : ''}${x.card ? `<span><b>${esc(x.card.icon)} ${esc(x.card.name)}.</b> ${esc(x.card.effect)}</span>` : ''}${x.mis ? `<label>${x.mis.k === 'trampa' ? `🪤 Carta trampa: quien caiga pierde ${x.mis.pts}` : `Da ${x.mis.pts} puntos`}<select data-change="propMis" data-p="${x.id}">${misiones.map((m, i) => m.text ? `<option value="${i}" ${m.text === x.mis.text ? 'selected' : ''}>${m.k === 'trampa' ? '🪤 ' : ''}${esc(m.text)}</option>` : '').join('')}</select></label>` : ''}
   ${kinds.length ? `<span>Toca a quién se le aplica${x.to ? `. Sugerido: <b>${esc(E.targetName(S, x.to))}</b>` : ''}</span><div class="row">${x.k === 'lluvia' ? `<button class="btn ok" data-act="propOk" ${a}>Todos los equipos</button>` : ''}${everyone('propOk', a, kinds)}</div>` : ''}
   <div class="row">${kinds.length ? '' : `<button class="btn ok" data-act="propOk" ${a}>${ic('check', 18)}Aprobar</button>`}<button class="btn" data-act="propNew" ${a}>${ic('rotate', 18)}Cambiar por otra</button><button class="btn quiet" data-act="propNo" ${a}>Descartar</button></div></section>`;
 }

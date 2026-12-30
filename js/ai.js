@@ -51,13 +51,14 @@ export const DIFF = {
   3: 'difícil pero alcanzable: la aciertan 3 de cada 10. "¿Qué planeta gira acostado sobre su eje?" (Urano) es el nivel correcto; fechas exactas, nombres poco conocidos y datos de especialista son demasiado difíciles',
 };
 const MIXES = { random: 'Mezcla de todo', games: 'Solo mini juegos', quiz: 'Solo preguntas' };
-export const typeFits = (sel, t) => sel === 'random' || (sel === 'games' ? isGame(t) : sel === 'quiz' ? !isGame(t) : sel === t);
+// Los de un solo equipo no salen al azar: son el rescate a las 2 erradas, o el host los elige por nombre.
+export const typeFits = (sel, t) => sel === 'random' ? !isTurn(t) : (sel === 'games' ? isGame(t) && !isTurn(t) : sel === 'quiz' ? !isGame(t) : sel === t);
 export { MIXES };
 const RANDOM = ['multiple', 'multiple', 'multianswer', 'truefalse', 'order', 'matching', 'open', 'numeric', 'fill', 'image'];
 // Categoría manual aplica SOLO a la primera. Las demás: categorías distintas al azar.
 export function planBatch({ type = 'random', cat = '', n = 5, own = false, rnd = Math.random }) { // own: solo las categorías propias del host
-  const quiz = shuffle(RANDOM, rnd), games = shuffle(Object.keys(GAMES), rnd), par = rnd() < .5 ? 0 : 1; // mezcla: uno y uno
-  const tipo = i => type === 'random' ? (i % 2 === par ? games : quiz)[(i >> 1) % 10] : type === 'games' ? games[i % games.length] : type === 'quiz' ? quiz[i % quiz.length] : type;
+  const quiz = shuffle(RANDOM, rnd), games = shuffle(Object.keys(GAMES).filter(k => !isTurn(k)), rnd), par = rnd() < .5 ? 0 : 1; // mezcla: uno y uno
+  const tipo = i => type === 'random' ? (l => l[(i >> 1) % l.length])(i % 2 === par ? games : quiz) : type === 'games' ? games[i % games.length] : type === 'quiz' ? quiz[i % quiz.length] : type;
   const mias = own ? store.json('trivia_custom_categories', []) : [], libre = l => shuffle((mias.length ? mias : l).filter(c => c.toLowerCase() !== cat.trim().toLowerCase()), rnd);
   const cats = libre(allCats()), temas = libre(TEMAS), used = new Set();
   const tema = t => { const l = !mias.length && GAMES[t]?.temas ? shuffle(GAMES[t].temas, rnd) : isGame(t) ? temas : cats, c = l.find(x => !used.has(x)) || l[Math.floor(rnd() * l.length)] || cat.trim(); used.add(c); return c; };

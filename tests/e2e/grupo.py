@@ -33,6 +33,11 @@ with sync_playwright() as pw:
     for _ in range(3):
         q=tv.inner_text('.leaf .q >> nth=1').replace('La tiene ','').strip(); ph[q].wait_for_timeout(700); ph[q].click('text=¡Pasar la bomba!'); tv.wait_for_function("t=>!document.querySelectorAll('.leaf .q')[1].textContent.includes(t)",arg=q)
     q=tv.inner_text('.leaf .q >> nth=1').replace('La tiene ','').strip(); shot('bomba',tv=tv,cel=ph[q],host=h); antes=pts()
-    h.evaluate("()=>{const d=Date.now; Date.now=()=>d()+60000; setTimeout(()=>{Date.now=d},1500)}"); tv.wait_for_selector('.over:has-text("Boom")'); tv.wait_for_timeout(300); tv.screenshot(path=OUT+'boom.jpg',type='jpeg'); h.wait_for_selector('.leaf >> text=Cerrar tanda'); assert sum(pts())==sum(antes)-2,(antes,pts()); print('OK bomba'); b.close()
+    h.evaluate("()=>{const d=Date.now; Date.now=()=>d()+60000; setTimeout(()=>{Date.now=d},1500)}"); tv.wait_for_selector('.over:has-text("Boom")'); tv.wait_for_timeout(300); tv.screenshot(path=OUT+'boom.jpg',type='jpeg'); h.wait_for_selector('.leaf >> text=Cerrar tanda'); assert sum(pts())==sum(antes)-2,(antes,pts()); print('OK bomba')
+    # dos erradas del mismo equipo: rescate con aprobación del host
+    for k in range(2):
+        h.wait_for_selector('[data-change=gtype]'); h.select_option('[data-change=gtype]','open'); h.click('[data-submit=gen] .btn.big'); h.click('text=Revelar pregunta'); h.click('text=Habilitar timbre'); ph['Beto'].click('.dome'); h.click('[data-act=mark]:not([data-ok])'); h.wait_for_timeout(200)
+        if k==0: assert not h.locator('.prop:has-text("Rescate")').count(); h.click('[data-act=next]')
+    h.wait_for_selector('.prop:has-text("Rescate para Los Fénix")'); assert 'Rescate' not in tv.inner_text('body'); shot('rescate',host=h); h.click('.prop:has-text("Rescate") >> text=Aprobar'); h.click('[data-act=next]'); tv.wait_for_selector('text=Rescate para Los Fénix'); shot('rescate',tv=tv); h.click('text=Revelar pregunta'); h.wait_for_selector('[data-act=mgStart]'); assert h.locator('[data-act=mgWho][data-ti="1"][aria-pressed=true]').count(); print('OK rescate'); b.close()
 for x in bad: print('MAL',*x)
 print('errores:',errs); sys.exit(bool(bad or errs))
