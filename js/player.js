@@ -61,7 +61,7 @@ function gameView() {
   ${fx.length ? `<div class="row" aria-label="Efectos sobre ti">${fx.map(e => effChip(S, e)).join('')}</div>` : ''}
   <div class="foes">${S.teams.map((x, i) => i === me.ti ? '' : `<span ${css(x)}>${crest(x, 18)}${esc(x.name)}<b>${x.score}</b></span>`).join('')}</div>${mid}
   ${me.mis && S.phase === 'play' ? `<button class="mini mision" data-act="mis" data-k="mis"><span aria-hidden="true">📜</span><span class="grow">Misión secreta. Tócala a solas</span>${me.mis.claim ? 'En revisión' : `+${me.mis.pts}`}</button>` : ''}
-  ${hand('Mis cartas', me.hand, 'Dos aciertos tuyos dan una carta.')}${t.hand.length ? hand(`Cartas de ${esc(t.name)}`, t.hand, '') : ''}
+  ${hand('Mis cartas', me.hand, 'Con dos aciertos puedes ganar una carta.')}${t.hand.length ? hand(`Cartas de ${esc(t.name)}`, t.hand, '') : ''}
   ${sent.length ? `<section class="sec"><h2>Tus cartas problema en juego</h2>${sent.map(e => `<div>${effSentence(S, e)}, <span${until(e)}>${leftText(e, now())}</span></div>`).join('')}</section>` : ''}
   <button class="btn quiet" data-act="leave">Salir de la sala</button></div>`;
 }

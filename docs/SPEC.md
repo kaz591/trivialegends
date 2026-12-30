@@ -11,7 +11,7 @@
 3. QR lleva el código. Celular pide equipo, luego nombre.
 4. Puestos nacen "Jugador 1", "Jugador 2". Nombre nuevo reemplaza el primer puesto libre. Sin puestos libres, se suma como jugador extra. También puede elegir puesto libre.
 5. Host recibe aviso con nombre y equipo. Se puede entrar con la partida en marcha.
-6. Host renombra (lápiz junto al nombre, en la sala y jugando) y saca jugadores. Reiniciar partida o Revancha: a cero, con los mismos jugadores, vuelve a la sala. Partida nueva borra a todos.
+6. Host renombra (lápiz junto al nombre, en la sala y jugando) y saca jugadores. Reiniciar partida (flecha circular arriba, o Ajustes, Partida) o Revancha: a cero, con los mismos jugadores, vuelve a la sala. Partida nueva borra a todos.
 
 ## Preguntas
 - Host elige cuántas generar (1, 2, 3, 5 o 10; empieza en 1) y qué: mezcla mitad mini juegos, solo mini juegos, solo preguntas o un tipo. Categoría escrita vale solo para la primera; las otras, categorías distintas al azar. Generar con una pregunta en juego suma a la cola.
@@ -34,7 +34,11 @@ Fiesta tipo Bamboozled: pasan cosas, no solo preguntas. Lista y reglas en `js/ga
 
 - El precio es correcto: artículo o servicio de Medellín, precio en COP. Cada jugador lo escribe en su celular; gana el más cercano sin pasarse, y si todos se pasan, el más cercano. Nadie ve precios ajenos hasta cerrar. El host puede corregir el precio real y anotar por equipos sin celular.
 
+## Aprobación del host
+- Sorpresas, misiones, carta por 2 aciertos y carta por múltiplo de 5 no se aplican solas: quedan en `S.props` y solo las ve el host. Las aprueba eligiendo a quién, las cambia por otra o las descarta. Hasta entonces no salen en TV ni celulares.
+
 ## Misiones secretas
+- El host las agrega, edita y borra en Ajustes, Misiones. Se guardan en su navegador (`tol_misiones`).
 - Se ganan acertando una pregunta en Difícil, con Contrato Secreto, con la sorpresa Mensajero nocturno o de mano del host. Una a la vez por jugador. Lista en `js/games.js`.
 - Unas las cuenta el motor; otras las reclama el jugador y las juzga el host. Cumplida: suma puntos y se anuncia. Si la cuenta: la pierde y su equipo pierde 2 puntos, lo marca el host.
 - Solo las ven su dueño y el host.
