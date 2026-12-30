@@ -31,7 +31,7 @@ export function newGame(S, now = Date.now(), keep = false) { // keep: revancha c
   const players = keep ? S.players.map(({ id, dev, ti, name }) => ({ id, dev, ti, name, correct: 0, hand: [] })) : [];
   if (!keep) teams.forEach((t, ti) => { for (let i = 0; i < S.perTeam; i++) players.push({ id: uid(), dev: null, ti, name: `Jugador ${i + 1}`, correct: 0, hand: [] }); });
   Object.assign(S, { gameId: uid(), phase: 'lobby', teams, players, queue: [], qi: -1, qPhase: 'none', effects: [], selected: players.map(p => p.id),
-    buzz: { open: false, id: null, first: null }, failed: [], pick: null, dice: null, diceQ: [], draw: null, hint: null, notes: [], ask: null,
+    buzz: { open: false, id: null, first: null }, failed: [], pick: null, props: [], dice: null, diceQ: [], draw: null, hint: null, notes: [], ask: null,
     lastScore: null, event: null, timer: null, bonusTime: 0, race: null, duel: null, pts: null, mg: null, mgTi: null, guess: [], only: null, giros: S.giros !== false, log: [], history: [], startedAt: now });
   return S;
 }
@@ -160,8 +160,8 @@ function score(S, C, ti, pts, who) {
 // Cruzar un múltiplo de 5: líder único recibe carta problema; los demás, carta bendita.
 function milestone(S, C, ti, before) {
   const s = S.teams[ti].score; if (Math.floor(s / 5) <= Math.floor(before / 5)) return;
-  const r = rank(S), solo = r[0].ti === ti && r[0].s > (r[1]?.s ?? -1), k = draw(C, solo ? 'bad' : 'good');
-  if (k && solo) { log(S, 'crown', `${S.teams[ti].name} lidera y cruza ${Math.floor(s / 5) * 5} puntos`, C.now); addEffect(S, C, fijo(k), { ti }, 'El destino'); } else if (k) give(S, C, k, { ti });
+  const r = rank(S), solo = r[0].ti === ti && r[0].s > (r[1]?.s ?? -1), why = `${S.teams[ti].name} ${solo ? 'lidera y ' : ''}cruza ${Math.floor(s / 5) * 5} puntos`;
+  if (solo) log(S, 'crown', why, C.now); propose(S, C, { k: solo ? 'bad' : 'good', to: { ti }, why });
 }
 function raceHit(S, C, ti) {
   if (!S.race || ++S.race.hits[ti] < S.race.n) return;
@@ -182,30 +182,49 @@ function endGame(S, C) {
   S.history.unshift({ text: GAMES[q.type].name, cat: q.cat, type: q.type, id: m.id, ti: m.ti, who: p?.name || '', ok: m.hits > 0, pts, answer: answerText(q) });
   log(S, 'drama', `${GAMES[q.type].name}: ${p?.name || S.teams[m.ti].name} logra ${m.hits}. +${pts} para ${S.teams[m.ti].name}`, C.now);
 }
-// Sorpresa al azar entre preguntas. Si la que sale no se puede cumplir, llueven cartas benditas.
-function giro(S, C) {
-  const pick = l => l[Math.floor(C.rnd() * l.length)], r = rank(S), solo = r[0].s > r[1].s;
-  let k = pick(Object.keys(GIROS)); if ((k === 'impuesto' && !solo) || (k === 'trueque' && !S.teams.some(t => t.hand.length))) k = 'lluvia';
-  const con = S.players.filter(p => p.dev), p = pick(con.length ? con : S.players); if ((k === 'estatua' && !p) || (k === 'mision' && (!p || p.mis))) k = 'lluvia';
-  const [icon, name, tx] = GIROS[k], ti = k === 'impuesto' ? r[0].ti : Math.floor(C.rnd() * S.teams.length), one = p ? { ti: p.ti, id: p.id } : { ti };
-  const text = tx.replace('{x}', ['estatua', 'dado'].includes(k) ? targetName(S, one) : S.teams[ti].name);
-  S.event = { id: uid(), icon, name, text, by: '¡Sorpresa!', to: '', bad: ['problema', 'estatua', 'impuesto'].includes(k), giro: true }; log(S, 'wand', `${name}. ${text}`, C.now);
-  if (k === 'doble') S.pts = { n: S.diff * 2, qi: S.qi };
-  else if (k === 'lluvia') S.teams.forEach((_, i) => { const c = draw(C, 'good'); if (c) give(S, C, c, { ti: i }); });
-  else if (k === 'problema') { const c = draw(C, 'bad'); if (c) addEffect(S, C, fijo(c), { ti }, 'El destino'); }
-  else if (k === 'mono') score(S, C, ti, 2, name);
-  else if (k === 'estatua') addEffect(S, C, { icon, name, effect: text, action: 'restrict', dur: { n: 1, unit: 'preguntas' } }, one, 'El destino');
-  else if (k === 'mision') giveMission(S, C, p);
-  else if (k === 'dado') openDice(S, C, { who: one, label: `${name}: ${targetName(S, one)}`, use: { k: 'free' } });
-  else if (k === 'impuesto') { S.teams[ti].score--; score(S, C, r.at(-1).ti, 1, name); }
-  else { const h = S.teams.map(t => t.hand); S.teams.forEach((t, i) => { t.hand = h[(i + 1) % h.length]; }); }
+// ---------- lo que sale al azar espera al host ----------
+// k: sorpresa de GIROS, 'mision', o carta 'bad' | 'good' | 'player'. Nada se aplica ni sale en TV hasta propOk.
+export const propKinds = x => x.k === 'player' || (x.k === 'mision' && !x.giro) ? ['player'] : GIROS[x.k]?.[3] || ['team', 'player'];
+function fill(S, C, x) {
+  const pick = l => l[Math.floor(C.rnd() * l.length)];
+  if (x.giro) {
+    const r = rank(S), con = S.players.filter(p => p.dev), l = con.length ? con : S.players;
+    x.k = pick(Object.keys(GIROS).filter(k => k !== x.k && !(k === 'impuesto' && !(r[0].s > r[1].s)) && !(k === 'trueque' && !S.teams.some(t => t.hand.length)) && !(k === 'mision' && !l.some(p => !p.mis)) && !(['estatua', 'dado'].includes(k) && !l.length)));
+    const p = pick(x.k === 'mision' ? l.filter(p => !p.mis) : l); x.to = x.k === 'impuesto' ? { ti: r[0].ti } : x.k === 'lluvia' ? null : propKinds(x).includes('team') ? { ti: Math.floor(C.rnd() * S.teams.length) } : propKinds(x).length ? { ti: p.ti, id: p.id } : null;
+  }
+  const tipo = { lluvia: 'good', problema: 'bad', bad: 'bad', good: 'good', player: 'player' }[x.k]; x.card = tipo ? draw(C, tipo) : null;
+  x.mis = x.k === 'mision' ? pickMission(C, player(S, x.to.id), x.mis) : null;
+  return !(tipo && !x.card) && !(x.k === 'mision' && !x.mis);
+}
+function propose(S, C, x) { x.id = uid(); if (!fill(S, C, x)) return false; (S.props ||= []).push(x); return true; }
+function applyProp(S, C, x, to) {
+  const no = m => { C.toast?.(m, true); return false; }, kinds = propKinds(x), p = to?.id && player(S, to.id);
+  if (to && (!S.teams[to.ti] || (to.id && p?.ti !== to.ti) || !kinds.includes(to.id ? 'player' : 'team'))) return no('Elige a otro');
+  if (!to && kinds.length && x.k !== 'lluvia') return no('Elige a quién');
+  if (x.k === 'impuesto' && !S.teams[to.ti].score) return no('Ese equipo no tiene puntos');
+  if (x.k === 'mision' && p.mis) return no(`${p.name} ya tiene una misión`);
+  if (x.giro) {
+    const [icon, name, tx] = GIROS[x.k], text = x.k === 'lluvia' && to ? `${targetName(S, to)} recibe una carta bendita.` : tx.replace('{x}', to ? targetName(S, to) : '');
+    S.event = { id: uid(), icon, name, text, by: '¡Sorpresa!', to: '', bad: ['problema', 'estatua', 'impuesto'].includes(x.k), giro: true }; log(S, 'wand', `${name}. ${text}`, C.now);
+    if (x.k === 'estatua') addEffect(S, C, { icon, name, effect: text, action: 'restrict', dur: { n: 1, unit: 'preguntas' } }, to, 'El destino');
+    if (x.k === 'mono') score(S, C, to.ti, 2, name);
+    if (x.k === 'impuesto') { S.teams[to.ti].score--; score(S, C, rank(S).filter(r => r.ti !== to.ti).at(-1).ti, 1, name); }
+    if (x.k === 'dado') openDice(S, C, { who: to, label: `${name}: ${targetName(S, to)}`, use: { k: 'free' } });
+  }
+  if (x.k === 'doble') S.pts = { n: S.diff * 2, qi: ['category', 'question'].includes(S.qPhase) ? S.qi : S.qi + 1 };
+  else if (x.k === 'trueque') { const h = S.teams.map(t => t.hand); S.teams.forEach((t, i) => { t.hand = h[(i + 1) % h.length]; }); }
+  else if (x.k === 'mision') setMission(S, C, p, x.mis);
+  else if (x.card && !['problema', 'bad'].includes(x.k)) (to ? [to] : S.teams.map((_, ti) => ({ ti }))).forEach(t => give(S, C, { ...x.card, uid: uid() }, t));
+  else if (x.card) addEffect(S, C, fijo(x.card), to, 'El destino');
+  return true;
 }
 // ---------- misiones secretas ----------
-function giveMission(S, C, p) {
-  if (!p || p.mis) return false;
-  const l = MISIONES.filter(m => !(p.old || []).includes(m.text)), m = (l.length ? l : MISIONES)[Math.floor(C.rnd() * (l.length || MISIONES.length))];
-  p.mis = { ...m, uid: uid(), n: 0, claim: false }; p.old = [...(p.old || []), m.text]; log(S, 'send', `${p.name} recibe misión secreta: ${m.text}`, C.now); return true;
+function pickMission(C, p, no) { // evita las que ya tuvo y la que el host acaba de cambiar
+  const all = (C.missions || MISIONES).filter(m => m.text), l = all.filter(m => !(p?.old || []).includes(m.text) && m.text !== no?.text), o = l.length ? l : all;
+  return o[Math.floor(C.rnd() * o.length)] || null;
 }
+function setMission(S, C, p, m) { p.mis = { ...m, uid: uid(), n: 0, claim: false }; p.old = [...(p.old || []), m.text]; log(S, 'send', `${p.name} recibe misión secreta: ${m.text}`, C.now); }
+const giveMission = (S, C, p, why) => !!p && !p.mis && !S.props?.some(x => x.k === 'mision' && x.to.id === p.id) && propose(S, C, { k: 'mision', to: { ti: p.ti, id: p.id }, why });
 function doneMission(S, C, p) {
   const m = p.mis; p.mis = null; p.mpts = (p.mpts || 0) + m.pts; p.mok = (p.mok || 0) + 1; S.teams[p.ti].score += m.pts;
   S.event = { id: uid(), icon: '📜', name: 'Misión cumplida', text: `${m.text} +${m.pts} para ${S.teams[p.ti].name}.`, by: p.name, to: '', bad: false, giro: true }; log(S, 'crown', `${p.name} cumple su misión: ${m.text} +${m.pts}`, C.now);
@@ -217,7 +236,7 @@ function advance(S, C) {
   if (S.qPhase !== 'none') for (const e of [...S.effects]) if (e.unit === 'preguntas' && !e.pending) { if (e.fresh) e.fresh = false; else if (--e.left <= 0) endEffect(S, C, e); }
   resetBuzz(S); S.failed = []; S.hint = null; S.timer = null; S.lastScore = null; S.event = null; S.mg = null; S.guess = [];
   S.selected = S.players.map(p => p.id);
-  if (S.qi + 1 < S.queue.length) { S.qi++; S.qPhase = 'category'; if (S.only && !noBuzz(curQ(S))) { if (S.only.every(id => player(S, id))) S.selected = S.only; S.only = null; } if (between && S.giros !== false && C.rnd() < .35) giro(S, C); } else { S.qi = S.queue.length - 1; S.qPhase = 'none'; } // se queda en la última: la próxima que llegue es qi + 1
+  if (S.qi + 1 < S.queue.length) { S.qi++; S.qPhase = 'category'; if (S.only && !noBuzz(curQ(S))) { if (S.only.every(id => player(S, id))) S.selected = S.only; S.only = null; } if (between && S.giros !== false && !S.props?.some(x => x.giro) && C.rnd() < .35) propose(S, C, { giro: true }); } else { S.qi = S.queue.length - 1; S.qPhase = 'none'; } // se queda en la última: la próxima que llegue es qi + 1
 }
 function hintNow(S) { const q = curQ(S); if (q && S.qPhase !== 'none') S.hint = q.hint || null; return S.hint; }
 
@@ -237,7 +256,7 @@ function play(S, C, found, target, by, from) {
   switch (card.action) {
     case 'restrict': case 'block': addEffect(S, C, card, target, firma, { from, secret }); break;
     case 'double': case 'second': case 'immunity': case 'vip': case 'mirror': case 'bet': addEffect(S, C, card, who, by, { secret }); break;
-    case 'mission': if (!owner?.id || !giveMission(S, C, player(S, owner.id))) back(S, C, found, owner?.id ? 'Ya tienes una misión. Cúmplela primero' : 'Solo la puede usar un jugador'); break;
+    case 'mission': if (!owner?.id || !giveMission(S, C, player(S, owner.id), `${targetName(S, owner)} usó ${card.name}`)) back(S, C, found, owner?.id ? 'Ya tienes una misión. Cúmplela primero' : 'Solo la puede usar un jugador'); break;
     case 'duel': if (!owner?.id || player(S, target.id).ti === owner.ti) back(S, C, found, 'El duelo es entre un jugador y un rival'); else if (inPlay && !noBuzz(q)) { S.selected = [owner.id, target.id]; S.failed = []; } else S.only = [owner.id, target.id]; break;
     case 'curse': { const b = draw(C, 'bad'); if (b) addEffect(S, C, { ...b, action: 'restrict', dur: card.dur }, target, firma, { from, secret }); else back(S, C, found, 'No quedan cartas problema en el mazo'); break; }
     case 'eliminate': if (inPlay && q.options && q.answer && q.options.length - q.gone.length > q.answer.length) {
@@ -290,7 +309,11 @@ const HOST = {
   setDiff(S, a) { S.diff = +a.n; },
   queue(S, a, C) { S.qi = Math.min(S.qi, S.queue.length - 1); const rest = S.queue.slice(0, Math.min(S.qi + 1, S.queue.length)); const live = ['category', 'question'].includes(S.qPhase); S.queue = a.replace ? [...rest, ...a.list] : [...S.queue, ...a.list]; if (!live && !a.replace) advance(S, C); },
   swap(S, a) { const i = S.queue.findIndex(x => x.id === a.qid); if (i !== S.qi || !['category', 'question'].includes(S.qPhase)) return; S.queue[i] = a.q; S.qPhase = 'category'; S.failed = []; S.hint = null; S.timer = null; S.mg = null; S.guess = []; resetBuzz(S); }, // regenerar la pregunta en juego
-  mission(S, a, C) { giveMission(S, C, player(S, a.id)); },
+  mission(S, a, C) { giveMission(S, C, player(S, a.id), 'La pediste tú'); },
+  propOk(S, a, C) { const x = S.props?.find(x => x.id === a.id); if (x && applyProp(S, C, x, a.target)) S.props = S.props.filter(y => y !== x); },
+  propNew(S, a, C) { const x = S.props?.find(x => x.id === a.id); if (x && !fill(S, C, x)) S.props = S.props.filter(y => y !== x); },
+  propNo(S, a) { S.props = S.props?.filter(x => x.id !== a.id); },
+  misDrop(S, a) { const p = player(S, a.id); if (p) p.mis = null; },
   misOk(S, a, C) { const p = player(S, a.id); if (p?.mis) doneMission(S, C, p); },
   misNo(S, a) { const p = player(S, a.id); if (p?.mis) { p.mis.claim = false; S.notes.push({ id: uid(), to: { ti: p.ti, id: p.id }, icon: '📜', text: 'El host dice que tu misión aún no está cumplida.' }); } },
   misLeak(S, a, C) { const p = player(S, a.id); if (!p?.mis) return; const m = p.mis; p.mis = null; score(S, C, p.ti, -2, 'Misión revelada'); S.event = { id: uid(), icon: '🤐', name: 'Misión revelada', text: `Contó su misión secreta. ${S.teams[p.ti].name} pierde 2 puntos.`, by: p.name, to: '', bad: true, giro: true }; log(S, 'x', `${p.name} contó su misión: ${m.text} -2`, C.now); },
@@ -323,10 +346,10 @@ const HOST = {
     if (a.ok) {
       const pts = points(S, ti, id), before = score(S, C, ti, pts, who); useEffect(S, C, 'double', ti, id); useEffect(S, C, 'bet', ti, id); hist(true, pts);
       log(S, 'check', `${who || S.teams[ti].name} acierta. +${pts} para ${S.teams[ti].name}`, C.now);
-      if (p && ++p.correct % 2 === 0) { const k = draw(C, 'player'); if (k) give(S, C, k, { ti, id }); }
+      if (p && ++p.correct % 2 === 0) propose(S, C, { k: 'player', to: { ti, id }, why: `${p.name} lleva ${p.correct} aciertos` });
       milestone(S, C, ti, before); raceHit(S, C, ti);
       S.qPhase = 'revealed'; S.buzz.open = false; S.hint = null;
-      avance(S, C, p, 'racha'); if (S.failed.length) avance(S, C, p, 'robo'); if (p && S.diff === 3) giveMission(S, C, p); // pregunta difícil acertada: misión secreta
+      avance(S, C, p, 'racha'); if (S.failed.length) avance(S, C, p, 'robo'); if (p && S.diff === 3) giveMission(S, C, p, `${p.name} acertó una difícil`); // pregunta difícil acertada: misión secreta
     } else if (useEffect(S, C, 'immunity', ti, id)) { resetBuzz(S); }
     else if (useEffect(S, C, 'second', ti, id)) { log(S, 'rotate', `${who || S.teams[ti].name} intenta otra vez`, C.now); }
     else { hist(false, 0); log(S, 'x', `${who || S.teams[ti].name} falla`, C.now); S.failed.push(ti); avance(S, C, p, 'racha', 0); if (useEffect(S, C, 'bet', ti, id)) score(S, C, ti, -2, 'Doble o nada'); resetBuzz(S);

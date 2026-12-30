@@ -17,6 +17,7 @@ export const GAMES = {
   precio: { icon: '🏷️', name: 'El precio es correcto', secs: 45, temas: ['Mercado', 'Restaurante', 'Transporte', 'Ropa', 'Tecnología', 'Hogar', 'Servicios', 'Salidas'], regla: '¿Cuánto cuesta en Medellín? Escribe el precio en tu celular. Gana el más cercano sin pasarse.', pide: '"correcta":"precio típico en pesos colombianos, solo el número". La pregunta nombra UN producto o servicio concreto que se compra en Medellín, Colombia, con marca, tamaño o lugar para que el precio sea claro (como "Una bandeja paisa en un restaurante típico"), sin decir el precio. Usa precios actuales de Medellín' },
 };
 // Misiones secretas. k = el motor la cuenta sola hasta goal; sin k, el jugador avisa y el host juzga.
+export const CUENTA = { racha: 'El juego: aciertos seguidos', timbre: 'El juego: veces que timbra primero', carta: 'El juego: cartas usadas', robo: 'El juego: acierta lo que otro equipo falló', mini: 'El juego: mini juegos con 3 aciertos o más' };
 export const MISIONES = [
   { text: 'Acierta 2 preguntas seguidas.', pts: 3, k: 'racha', goal: 2 },
   { text: 'Timbra primero 3 veces.', pts: 2, k: 'timbre', goal: 3 },
@@ -39,14 +40,15 @@ export const isGame = t => !!GAMES[t];
 export const isTurn = t => !!GAMES[t]?.ve;
 
 // Sorpresas entre preguntas. El motor las ejecuta en giro().
+// icono, nombre, texto, a quién se le puede aplicar
 export const GIROS = {
-  doble: ['💰', 'Todo al doble', 'Lo que viene vale el doble.'],
-  lluvia: ['🎁', 'Lluvia bendita', 'Cada equipo recibe una carta bendita.'],
-  problema: ['🌩️', 'Rayo inoportuno', 'Una carta problema cae sobre {x}.'],
-  mono: ['🐒', 'El mono dorado', '{x} encuentra 2 puntos sin hacer nada.'],
-  estatua: ['🗿', 'Estatua viviente', '{x} solo puede moverse para timbrar, hasta la próxima pregunta.'],
-  dado: ['🎲', 'El dado llama', '{x} debe lanzar el D20.'],
-  impuesto: ['👑', 'Impuesto real', '{x} va ganando: entrega 1 punto al último lugar.'],
-  mision: ['📜', 'Mensajero nocturno', 'Alguien acaba de recibir una misión secreta. ¿Quién será?'],
-  trueque: ['🔀', 'Trueque', 'Los equipos se pasan sus cartas entre ellos.'],
+  doble: ['💰', 'Todo al doble', 'Lo que viene vale el doble.', []],
+  lluvia: ['🎁', 'Lluvia bendita', 'Cada equipo recibe una carta bendita.', ['team', 'player']],
+  problema: ['🌩️', 'Rayo inoportuno', 'Una carta problema cae sobre {x}.', ['team', 'player']],
+  mono: ['🐒', 'El mono dorado', '{x} encuentra 2 puntos sin hacer nada.', ['team']],
+  estatua: ['🗿', 'Estatua viviente', '{x} solo puede moverse para timbrar, hasta la próxima pregunta.', ['player']],
+  dado: ['🎲', 'El dado llama', '{x} debe lanzar el D20.', ['player']],
+  impuesto: ['👑', 'Impuesto real', '{x} va ganando: entrega 1 punto al último lugar.', ['team']],
+  mision: ['📜', 'Mensajero nocturno', 'Alguien acaba de recibir una misión secreta. ¿Quién será?', ['player']],
+  trueque: ['🔀', 'Trueque', 'Los equipos se pasan sus cartas entre ellos.', []],
 };
