@@ -108,7 +108,7 @@ function main() {
   if (S.pick) h += pickBox();
   if (S.ask) h += `<div class="first"><span><strong>${esc(S.ask.who)}</strong><br>elige el tipo de la próxima pregunta</span><select data-change="asktype" aria-label="Tipo" style="width:auto"><option value="">Elegir tipo</option>${typeOpts()}</select><button class="btn quiet" data-act="dismiss">Omitir</button></div>`;
   if (S.event?.giro) h += `<div class="warn"><b><span class="grab" aria-hidden="true">${esc(S.event.icon)}</span> ${esc(S.event.by)} ${esc(S.event.name)}</b><span>${esc(S.event.text)}</span></div>`;
-  if (ph === 'none' || !q) h += `<section class="leaf stack"><h2 class="cat">${S.history.length ? 'Tanda terminada' : 'Primera tanda'}</h2><p>Elige qué jugar y cuántas quieres. La categoría que escribas vale solo para la primera.</p>${genForm()}</section>`;
+  if (ph === 'none' || !q) h += `<section class="leaf stack"><h2 class="cat">${S.history.length ? 'Ronda terminada' : 'Primera ronda'}</h2><p>Elige qué jugar y cuántas quieres. La categoría que escribas vale solo para la primera.</p>${genForm()}</section>`;
   else {
     h += `<section class="leaf stack"><div class="row"><h2 class="cat grow">${esc(q.cat)}</h2><b>${isGame(q.type) ? GAMES[q.type].icon + ' ' : ''}${E.Q_TYPES[q.type]}, ${isTurn(q.type) ? `${E.gamePts(S)} pt por acierto` : `${S.pts?.qi === S.qi ? S.pts.n : S.diff} pt`}</b></div>`;
     if (ph === 'category') h += `<p>TV muestra solo la categoría. Tú puedes leer la pregunta antes.</p><div class="row"><button class="btn pri big" data-act="showQ">${ic('eye')}Revelar pregunta</button>${tip(`${esc(q.text)}${isTurn(q.type) ? '<br>' + nl(E.answerText(q)) : ''}`, 'Leer antes', 'question')}${regenBtn(rest)}</div>`;
@@ -117,7 +117,7 @@ function main() {
     else if (esGrupo(q.type)) h += groupGame(q, rev, rest);
     else {
       h += `<p class="q">${nl(q.type === 'lightning' ? q.list[q.li].p : q.text)}</p>`;
-      if (q.imageUrl) h += `<img class="pic" src="${esc(q.imageUrl)}" alt="Imagen de la pregunta">`; else if (q.type === 'image') h += `<div class="row"><p class="grow">No hallé imagen. Pega una dirección:</p><input data-change="img" data-id="${q.id}" placeholder="https://" aria-label="Dirección de imagen"></div>`;
+      if (q.imageUrl) h += `<img class="pic" src="${esc(q.imageUrl)}" alt="Imagen de la pregunta">`; else if (q.type === 'image') h += `<div class="row"><p class="grow">Falta la imagen. Pega una dirección:</p><input data-change="img" data-id="${q.id}" placeholder="https://" aria-label="Dirección de imagen"></div>`;
       h += options(q, rev);
       if (['audio', 'song', 'letra'].includes(q.type)) h += media(q);
       if (q.type === 'letra' && !rev) h += `<p><b>${esc(q.expl)}</b> Solo tú ves la canción. La IA a veces confunde letras: si dudas, búscala o regenera.</p>`;
@@ -127,7 +127,7 @@ function main() {
       if (rev && !q.answer) h += `<div class="ans">${nl(E.answerText(q))}</div>`;
       if (rev && q.expl) h += `<p>${esc(q.expl)}</p>`;
       if (!rev) h += `<div class="row"><button class="btn parch" data-act="hint" ${ui.hinting ? 'disabled' : ''}>${ic('bulb')}${ui.hinting ? 'Buscando' : S.hint ? 'Quitar pista' : 'Pista'}</button>${tip(nl(E.answerText(q)), 'Mostrar respuesta', 'eye', 'reveal')}<button class="btn parch" data-act="peek" aria-pressed="${ui.peek}">${ui.peek ? 'Ocultar' : 'Ver solo yo'}</button><button class="btn parch" data-act="next">${ic('next')}Pasar</button>${regenBtn(rest)}</div>${ui.peek ? `<div class="ans">${nl(E.answerText(q))}</div>` : ''}`;
-      else h += `<div class="row"><button class="btn pri big" data-act="next">${ic('next')}${rest ? `Siguiente, quedan ${rest}` : 'Cerrar tanda'}</button></div>`;
+      else h += `<div class="row"><button class="btn pri big" data-act="next">${ic('next')}${rest ? `Siguiente, quedan ${rest}` : 'Cerrar ronda'}</button></div>`;
     }
     h += '</section>';
     if (!rev && !E.noBuzz(q)) h += buzzer(); else if (!rev && !esGrupo(q.type) && !(isTurn(q.type) && ph !== 'category')) h += `<section class="sec">${campeones()}</section>`;
@@ -145,7 +145,7 @@ const clockRow = s => `<div class="row">${S.timer ? `<div class="count" style="f
 function groupGame(q, rev, rest) {
   const m = S.mj, g = GAMES[q.type], op = (o, t, cls = 'parch', x = '') => `<button class="btn ${cls}" data-act="mj" data-op="${o}" ${x}>${t}</button>`, nom = id => esc(E.player(S, id)?.name || '?'), con = S.players.filter(p => p.dev).length;
   let h = `<p class="q">${nl(q.text)}</p><p>${g.regla}</p>`; if (!m) return h;
-  const sig = `<div class="row"><button class="btn pri big" data-act="next">${ic('next')}${rest ? `Siguiente, quedan ${rest}` : 'Cerrar tanda'}</button></div>`, pie = `<button class="btn parch" data-act="next">${ic('next')}Pasar</button>${regenBtn(rest)}`;
+  const sig = `<div class="row"><button class="btn pri big" data-act="next">${ic('next')}${rest ? `Siguiente, quedan ${rest}` : 'Cerrar ronda'}</button></div>`, pie = `<button class="btn parch" data-act="next">${ic('next')}Pasar</button>${regenBtn(rest)}`;
   const eq = (o, on) => `<div class="row">${S.teams.map((t, ti) => `<button class="pl" ${css(t)} data-act="mj" data-op="${o}" data-ti="${ti}" aria-pressed="${ti === on}">${crest(t, 18)}${esc(t.name)}</button>`).join('')}</div>`;
   if (q.type === 'cien') {
     const rival = S.teams[(m.ti + 1) % S.teams.length].name;
@@ -171,14 +171,14 @@ function groupGame(q, rev, rest) {
 // Cada quien escribe su precio en el celular; el host cierra y el motor busca al ganador.
 function priceGame(q, rev, rest) {
   const l = S.guess || [], quien = g => esc(g.id ? E.player(S, g.id)?.name || '?' : S.teams[g.ti].name); let h = `<p class="q">${nl(q.text)}</p>`;
-  if (rev) return h + `<div class="ans"><b>${esc(q.solution)}</b> aproximado en Medellín<br>${[...l].sort((a, b) => a.v - b.v).map(g => `${g.win ? '🏆 ' : ''}${quien(g)}: ${E.cop(g.v)}`).join('<br>') || 'Nadie dijo un precio'}</div><div class="row"><button class="btn pri big" data-act="next">${ic('next')}${rest ? `Siguiente, quedan ${rest}` : 'Cerrar tanda'}</button></div>`;
+  if (rev) return h + `<div class="ans"><b>${esc(q.solution)}</b> aproximado en Medellín<br>${[...l].sort((a, b) => a.v - b.v).map(g => `${g.win ? '🏆 ' : ''}${quien(g)}: ${E.cop(g.v)}`).join('<br>') || 'Nadie dijo un precio'}</div><div class="row"><button class="btn pri big" data-act="next">${ic('next')}${rest ? `Siguiente, quedan ${rest}` : 'Cerrar ronda'}</button></div>`;
   return h + clockRow(GAMES.precio.secs) + `<div class="row"><label>Precio real, solo lo ves tú. Corrígelo si no te suena<input data-change="setPrice" inputmode="numeric" value="${esc(q.solution)}"></label></div><p><b>${l.length} ${l.length === 1 ? 'respuesta' : 'respuestas'}</b>${l.length ? ': ' + l.map(quien).join(', ') : ''}</p><form class="row" data-submit="guessFor"><input name="v" inputmode="numeric" placeholder="Precio de un equipo sin celular" aria-label="Precio de un equipo sin celular" class="grow" style="width:auto"><select name="ti" aria-label="Equipo" style="width:auto">${S.teams.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('')}</select><button class="btn parch">Anotar</button></form><div class="row"><button class="btn pri big" data-act="priceEnd">${ic('eye')}Mostrar precio y ganador</button><button class="btn parch" data-act="next">${ic('next')}Pasar</button>${regenBtn(rest)}</div>`;
 }
 // Mini juego por turnos: el host arranca el reloj y cuenta aciertos.
 function turnGame(q, rev, rest) {
   const m = S.mg, t = m && S.teams[m.ti], p = m?.id && E.player(S, m.id), g = GAMES[q.type]; let h = `<p class="q">${esc(q.text)}</p>`;
   if (!m) return h;
-  if (rev) return h + `<div class="ans">${esc(t.name)}: ${m.hits} de ${q.list.length}<br>${nl(E.answerText(q))}</div><div class="row"><button class="btn pri big" data-act="next">${ic('next')}${rest ? `Siguiente, quedan ${rest}` : 'Cerrar tanda'}</button></div>`;
+  if (rev) return h + `<div class="ans">${esc(t.name)}: ${m.hits} de ${q.list.length}<br>${nl(E.answerText(q))}</div><div class="row"><button class="btn pri big" data-act="next">${ic('next')}${rest ? `Siguiente, quedan ${rest}` : 'Cerrar ronda'}</button></div>`;
   if (!m.on) return h + `<p><b>¿Quién juega?</b> ${g.ve === 'actor' ? 'Solo su celular mostrará el reto.' : g.ve === 'todos' ? 'El reto sale en la TV.' : 'Tú le lees las preguntas.'}</p><div class="row">${S.teams.map((x, ti) => `<button class="pl" ${css(x)} data-act="mgWho" data-ti="${ti}" aria-pressed="${ti === m.ti}">${crest(x, 18)}${esc(x.name)}</button>`).join('')}</div><div class="row">${S.players.filter(x => x.ti === m.ti).map(x => `<button class="pl" ${css(t)} data-act="mgWho" data-ti="${m.ti}" data-id="${x.id}" aria-pressed="${x.id === m.id}">${esc(x.name)}${x.dev ? '' : ' (sin celular)'}</button>`).join('')}</div><div class="row"><button class="btn pri big" data-act="mgStart">${ic('timer')}Empezar, ${g.secs + S.bonusTime} segundos</button><button class="btn parch" data-act="next">${ic('next')}Pasar</button>${regenBtn(rest)}</div>`;
   const x = q.list[m.i];
   return h + `<div class="row"><div class="count" style="font-size:56px;color:var(--ink);text-shadow:none" data-count="${S.timer?.until || 0}"></div><b class="grow">${esc(p?.name || t.name)}: ${m.hits} ${m.hits === 1 ? 'acierto' : 'aciertos'}. Reto ${m.i + 1} de ${q.list.length}</b></div><div class="ans">${esc(x.p)}${x.no?.length ? `<br><small>Prohibido: ${x.no.map(esc).join(', ')}</small>` : ''}</div>${g.ve === 'actor' && !p?.dev ? '<p>No tiene celular: muéstrale el reto sin que lo vea su equipo.</p>' : ''}<div class="row"><button class="btn ok big" data-act="mgNext" data-ok="1">${ic('check')}¡Logrado!</button><button class="btn no big" data-act="mgNext">${ic('next')}Saltar</button><button class="btn parch" data-act="mgEnd">Terminar turno</button></div>`;
@@ -267,9 +267,9 @@ async function gen(opts) {
     let list;
     if (AI.hasKey()) list = await AI.generate({ ...opts, diff: S.diff });
     else { let used = store.json('tol_bank', []); const id = q => q.pregunta || JSON.stringify(q.lista[0]), fits = BANK.filter(q => AI.typeFits(opts.type, q.tipo)), all = fits.length ? fits : BANK; let pool = all.filter(q => !used.includes(id(q))); if (pool.length < n) { used = []; pool = all; } if (!fits.length || all.length < n) toast('La reserva tiene pocas de ese tipo. Con clave de Gemini hay más.', true); const c = opts.cat?.trim().toLowerCase(); const first = c && pool.find(q => q.categoria.toLowerCase() === c); const pick = E.shuffle(pool.filter(q => q !== first)).slice(0, n - (first ? 1 : 0)); if (first) pick.unshift(first); if (c && !first && !opts.done) toast('Reserva sin esa categoría. Con clave de Gemini sí se puede.', true); store.set('tol_bank', JSON.stringify([...used, ...pick.map(id)])); list = pick.map(E.normalizeQuestion).filter(Boolean); }
+    if (!AI.hasKey()) list = await AI.conImagen(list);
     ui.busy = 0; toast(list.length === 1 ? 'Reto listo' : `${list.length} retos listos`);
     if (opts.done) opts.done(list); else if (opts.insert) go('insert', { q: list[0] }); else { ui.cat = ''; go('queue', { list }); }
-    for (const q of list) if (q.type === 'image' && !q.imageUrl) AI.findImage(q.search || q.text).then(url => url && go('image', { qid: q.id, url }));
   } catch (e) { toast(e.message, true); } finally { ui.busy = 0; render(); }
 }
 function grip(e) {

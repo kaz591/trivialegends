@@ -20,7 +20,7 @@ with sync_playwright() as pw:
             if n=='host': p.set_viewport_size({'width':1440,'height':900})
     def pts(): return [int(x) for x in h.locator('#side .banner .pt').all_inner_texts()]
     def gen(k): h.wait_for_selector('[data-change=gtype]'); h.select_option('[data-change=gtype]',k); h.click('[data-submit=gen] .btn.big'); h.click('text=Revelar pregunta')
-    def cierra(): h.click('[data-op=cierra]'); h.wait_for_selector('.leaf >> text=Cerrar tanda'); tv.wait_for_selector('.goal',state='detached')
+    def cierra(): h.click('[data-op=cierra]'); h.wait_for_selector('.leaf >> text=Cerrar ronda'); tv.wait_for_selector('.goal',state='detached')
     h.click('text=Empezar partida'); h.click('[data-act=giros]')
     gen('probable'); [ph[n].click('.wait .pl:has-text("Lu")') for n in ('Ana','Beto','Lu')]; ph['Leo'].click('.wait .pl:has-text("Ana")'); h.wait_for_selector('text=4 de 4 votos'); shot('probable',tv=tv,cel=ph['Ana'],host=h); cierra(); assert pts()==[1,2],pts(); shot('probable-fin',tv=tv); print('OK probable')
     # el número va con la tela: mismo reloj, se mueve, y un repintado no reinicia el vaivén
@@ -36,13 +36,13 @@ with sync_playwright() as pw:
     gen('telepatia'); W={'Ana':('Sol','arena','toalla'),'Leo':('toallas','sol','gafas'),'Beto':('agua','silla','radio'),'Lu':('sombrilla','pelota','mar')}
     for n,w in W.items(): [ph[n].fill(f'[data-k=b{i}]',x) for i,x in enumerate(w)]; ph[n].click('.wait >> text=Enviar')
     h.wait_for_function("(document.querySelector('.leaf').textContent.match(/✓/g)||[]).length==4"); assert 'toalla' not in tv.inner_text('body').lower(); shot('telepatia',tv=tv,cel=ph['Lu'],host=h); cierra(); assert pts()==[4,2],pts(); shot('telepatia-fin',tv=tv,host=h); print('OK telepatía')
-    gen('cien'); h.click('.leaf [data-op=quien][data-ti="1"]'); top=h.evaluate("document.querySelector('.tab100 .btn').firstChild.textContent.trim()"); assert top not in tv.inner_text('body'); h.click('.tab100 .btn >> nth=0'); tv.wait_for_selector(f'.hit100:has-text("{top}")'); tv.wait_for_timeout(600); tv.screenshot(path=OUT+'cien-acierto.jpg',type='jpeg'); tv.wait_for_selector(f'.cien .right:has-text("{top}")'); tv.wait_for_selector('.hit100',state='detached'); [h.click('[data-op=no]') for _ in range(2)]; tv.wait_for_selector('.hit100.no'); tv.wait_for_selector('.hit100',state='detached'); assert tv.evaluate("(()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('.cien .right>b'));return r.getClientRects().length})()")==1,'el número se parte'; shot('cien',tv=tv,cel=ph['Beto'],host=h); h.click('[data-op=no]'); tv.wait_for_selector('text=¡Roba Los Dragones!'); h.click('.tab100 .btn >> nth=1'); h.wait_for_selector('.leaf >> text=Cerrar tanda'); tv.wait_for_selector('.goal'); tv.wait_for_selector('.goal',state='detached'); assert pts()==[6,2],pts(); shot('cien-fin',tv=tv); print('OK 100 personas')
+    gen('cien'); h.click('.leaf [data-op=quien][data-ti="1"]'); top=h.evaluate("document.querySelector('.tab100 .btn').firstChild.textContent.trim()"); assert top not in tv.inner_text('body'); h.click('.tab100 .btn >> nth=0'); tv.wait_for_selector(f'.hit100:has-text("{top}")'); tv.wait_for_timeout(600); tv.screenshot(path=OUT+'cien-acierto.jpg',type='jpeg'); tv.wait_for_selector(f'.cien .right:has-text("{top}")'); tv.wait_for_selector('.hit100',state='detached'); [h.click('[data-op=no]') for _ in range(2)]; tv.wait_for_selector('.hit100.no'); tv.wait_for_selector('.hit100',state='detached'); assert tv.evaluate("(()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('.cien .right>b'));return r.getClientRects().length})()")==1,'el número se parte'; shot('cien',tv=tv,cel=ph['Beto'],host=h); h.click('[data-op=no]'); tv.wait_for_selector('text=¡Roba Los Dragones!'); h.click('.tab100 .btn >> nth=1'); h.wait_for_selector('.leaf >> text=Cerrar ronda'); tv.wait_for_selector('.goal'); tv.wait_for_selector('.goal',state='detached'); assert pts()==[6,2],pts(); shot('cien-fin',tv=tv); print('OK 100 personas')
     if h.locator('.prop').count(): h.click('.prop >> text=Descartar')
     gen('bomba'); h.click('[data-op=inicia]'); tv.wait_for_selector('.bomba.viva')
     for _ in range(3):
         q=tv.inner_text('.leaf .q >> nth=1').replace('La tiene ','').strip(); ph[q].wait_for_timeout(700); ph[q].click('text=¡Pasar la bomba!'); tv.wait_for_function("t=>!document.querySelectorAll('.leaf .q')[1].textContent.includes(t)",arg=q)
     q=tv.inner_text('.leaf .q >> nth=1').replace('La tiene ','').strip(); shot('bomba',tv=tv,cel=ph[q],host=h); antes=pts()
-    h.evaluate("()=>{const d=Date.now; Date.now=()=>d()+60000; setTimeout(()=>{Date.now=d},1500)}"); tv.wait_for_selector('.over:has-text("Boom")'); tv.wait_for_timeout(300); tv.screenshot(path=OUT+'boom.jpg',type='jpeg'); h.wait_for_selector('.leaf >> text=Cerrar tanda'); assert sum(pts())==sum(antes)-2,(antes,pts()); print('OK bomba')
+    h.evaluate("()=>{const d=Date.now; Date.now=()=>d()+60000; setTimeout(()=>{Date.now=d},1500)}"); tv.wait_for_selector('.over:has-text("Boom")'); tv.wait_for_timeout(300); tv.screenshot(path=OUT+'boom.jpg',type='jpeg'); h.wait_for_selector('.leaf >> text=Cerrar ronda'); assert sum(pts())==sum(antes)-2,(antes,pts()); print('OK bomba')
     # TV abierta con versión vieja: se actualiza sola
     c=b.new_context(); v2=c.new_page(); v2.add_init_script(INIT); n=[]; import re as rx
     def vieja(r):
@@ -61,6 +61,10 @@ with sync_playwright() as pw:
             m3.append(1); x=r.fetch(); r.fulfill(response=x,body=x.text().replace('export function '+quita,'function '+quita).replace('export const '+quita,'const '+quita) if len(m3)==1 else x.text())
         c.route(rx.compile(rf'/js/{f}\.js'),mezcla); v3.goto(U+f'?mode=tv&room={code}'); v3.wait_for_selector('.tv',timeout=12000); assert len(m3)>1; c.close()
     print('OK caché mezclada se repara')
+    # imagen: la foto ya está cargada cuando sale la pregunta, en host y TV
+    for _ in range(2):
+        gen('image'); tv.wait_for_selector('.leaf img.pic'); ok="(async()=>{const i=document.querySelector('.leaf img.pic');await i.decode();return i.naturalWidth})()"; assert h.evaluate(ok)>200 and tv.evaluate(ok)>200; shot('imagen',tv=tv); h.click('[data-act=next]')
+    print('OK imagen')
     # dos erradas del mismo equipo: rescate con aprobación del host
     for k in range(2):
         h.wait_for_selector('[data-change=gtype]'); h.select_option('[data-change=gtype]','open'); h.click('[data-submit=gen] .btn.big'); h.click('text=Revelar pregunta'); h.click('text=Habilitar timbre'); ph['Beto'].click('.dome'); h.click('[data-act=mark]:not([data-ok])'); h.wait_for_timeout(200)

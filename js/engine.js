@@ -11,7 +11,7 @@ export const TEAM_DEFS = [
   { name: 'Los Grifos', color: '#74b4f2', crest: 'grifo' },
   { name: 'Los Basiliscos', color: '#bd9bf5', crest: 'basilisco' },
 ];
-export const VER = '2026-12-30.11'; // la sube `npm run version` antes de publicar; TV y celulares abiertos se actualizan solos
+export const VER = '2026-12-30.14'; // la sube `npm run version` antes de publicar; TV y celulares abiertos se actualizan solos
 export const COLORS = ['#e6b54a', '#ee6b52', '#74b4f2', '#bd9bf5', '#a8d15c', '#f291b8', '#5fd0c5', '#e9e2d0'];
 export const Q_TYPES = {
   multiple: 'Selección múltiple', truefalse: 'Verdadero o falso', order: 'Ordenar', multianswer: 'Varias correctas',
@@ -290,7 +290,7 @@ function play(S, C, found, target, by, from) {
     case 'eliminate': if (inPlay && q.options && q.answer && q.options.length - q.gone.length > q.answer.length) {
       const wrong = q.options.map((_, i) => i).filter(i => !q.answer.includes(i) && !q.gone.includes(i));
       q.gone.push(...shuffle(wrong, C.rnd).slice(0, Math.min(2, Math.max(0, wrong.length)))); } else back(S, C, found, 'Esta pregunta no tiene opciones para quitar'); break;
-    case 'peek': { const n = S.queue[S.qi + 1]; if (n) S.notes.push({ id: uid(), to: who, icon: card.icon, text: `Siguiente categoría: ${n.cat}` }); else back(S, C, found, 'No hay siguiente pregunta en la tanda'); break; }
+    case 'peek': { const n = S.queue[S.qi + 1]; if (n) S.notes.push({ id: uid(), to: who, icon: card.icon, text: `Siguiente categoría: ${n.cat}` }); else back(S, C, found, 'No hay siguiente pregunta en la ronda'); break; }
     case 'hint': if (!inPlay || !hintNow(S)) back(S, C, found, 'Esta pregunta no tiene pista'); break;
     case 'choosetype': S.ask = { who: targetName(S, who) }; break;
     case 'time': if (S.timer) { S.timer.until += (card.val || 30) * 1000; S.timer.total += card.val || 30; } else S.bonusTime += card.val || 30; break;

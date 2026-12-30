@@ -42,6 +42,9 @@ Fiesta tipo Bamboozled: pasan cosas, no solo preguntas. Lista y reglas en `js/ga
 - 100 personas dijeron: tablero tapado, el host toca lo que digan; a los 3 fallos el equipo siguiente roba con un intento; gana 1 punto por respuesta destapada.
 - `vista()` tapa votos, mentira, palabras, tablero y mecha hasta revelar.
 
+## Preguntas de imagen
+- `conImagen()`: ninguna entra al juego sin su foto cargada. La foto sale del artículo exacto de Wikipedia y Gemini la mira para confirmar que corresponde; si no hay, no corresponde o no se pudo revisar, se cambia por una de la reserva (22 revisadas a mano) y sin internet por una de selección múltiple.
+
 ## Rescate
 - A las 2 erradas acumuladas de un equipo (no tienen que ser seguidas), el host recibe un mini juego de un solo equipo (susurro, mímica, tabú, tararea, imita, dibujo, tres) para aprobar, cambiar o descartar. Aprobado, sale después de la pregunta actual y juega ese equipo; la cuenta vuelve a 0.
 - Esos juegos ya no salen en "Mezcla de todo" ni en "Solo mini juegos"; el host puede elegirlos por nombre.

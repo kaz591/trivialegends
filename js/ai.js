@@ -1,7 +1,8 @@
 // Gemini. Clave vive solo en el navegador del host (localStorage).
-import { normalizeQuestion, hintLeaks, shuffle } from './engine.js';
+import { normalizeQuestion, hintLeaks, plain, shuffle } from './engine.js';
 import { GAMES, TEMAS, isGame, isTurn } from './games.js';
 import { ACTIONS, cardHash } from './cards.js';
+import { BANK } from './bank.js';
 const API = 'https://generativelanguage.googleapis.com/v1beta/';
 export const store = { get: (k, d = null) => { try { const v = localStorage.getItem(k); return v ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* lleno o bloqueado */ } }, json(k, d) { try { return JSON.parse(this.get(k)) ?? d; } catch { return d; } } };
 export const hasKey = () => !!store.get('gemini_api_key');
@@ -15,31 +16,32 @@ export async function listModels() {
   known = (d.models || []).filter(m => m.supportedGenerationMethods?.includes('generateContent')).map(m => m.name.replace('models/', '')); return known;
 }
 const errText = (s, d) => s === 400 && /key/i.test(d?.error?.message || '') || s === 401 || s === 403 ? 'Clave de Gemini inválida. Revísala en Ajustes.' : s === 429 ? 'Gemini sin cuota por ahora. Espera un minuto.' : d?.error?.message || `Error ${s} de Gemini`;
+const lentos = {}; // modelo que se pasó del minuto: diez minutos al final de la fila, para no esperarlo en cada pedido
 async function candidates() {
   // El mejor va primero siempre: si un día estuvo saturado, no quedarse para siempre con el de respaldo.
   const base = ['gemini-flash-latest', store.get('gemini_model'), 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
   if (!known) try { await listModels(); } catch (e) { if (/inválida/.test(e.message)) throw e; }
   const flash = (known || []).filter(m => /flash/.test(m) && !/image|tts|audio|live|embed/.test(m)).sort().reverse();
-  return [...new Set([...base, ...flash])].filter(m => m && (!known || known.includes(m))).slice(0, 6);
+  const l = [...new Set([...base, ...flash])].filter(m => m && (!known || known.includes(m))).slice(0, 6), lento = m => Date.now() - (lentos[m] || 0) < 600000; return [...l.filter(m => !lento(m)), ...l.filter(lento)];
 }
 // Sin maxOutputTokens bajo: modelos nuevos gastan tokens "pensando" y cortaban la pista a media frase.
-async function ask(prompt) {
+async function ask(prompt, fotos = []) {
   let last = new Error('Gemini no respondió');
   for (const m of await candidates()) {
     try {
       const r = await fetch(`${API}models/${m}:generateContent?key=${encodeURIComponent(store.get('gemini_api_key', ''))}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout?.(60000),
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 16384, temperature: 0.9 } }) });
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, ...fotos] }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 16384, temperature: 0.9 } }) });
       const d = await r.json(); if (!r.ok) { last = new Error(errText(r.status, d)); if (/inválida/.test(last.message)) throw last; continue; }
       const t = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
       const out = JSON.parse(t.replace(/^```(?:json)?|```$/g, '').trim()); store.set('gemini_model', m); return out;
-    } catch (e) { last = e; if (/inválida/.test(e.message)) throw e; }
+    } catch (e) { last = e; if (e.name === 'TimeoutError') { lentos[m] = Date.now(); last = new Error('Gemini tardó demasiado. Intenta otra vez.'); } if (/inválida/.test(e.message)) throw e; }
   }
   throw last;
 }
 const FORMAT = {
   multiple: '"opciones":[4 textos],"correcta":"texto exacto de la opción correcta"', multianswer: '"opciones":[4 textos],"correcta":[2 o 3 textos exactos]', truefalse: '"correcta":"V" o "F"',
   order: '"opciones":[4 o 5 elementos reales YA en el orden correcto]. La pregunta dice qué ordenar y con qué criterio', matching: '"pares":[4 objetos {"izquierda","derecha"} correctos]', open: '"correcta":"respuesta corta"',
-  image: '"opciones":[4 textos],"correcta":"texto exacto","busqueda":"título exacto del artículo de Wikipedia en inglés de lo que se VE (obra, bandera, lugar, animal)". La pregunta no nombra la respuesta', fill: '"correcta":"palabra". La pregunta lleva ____', numeric: '"correcta":"número con unidad". Un número menor de 100 que se pueda recordar, contar o calcular (jugadores, cuerdas, países, patas); nunca medidas, récords ni conteos de especialista',
+  image: '"opciones":[4 textos],"correcta":"texto exacto","busqueda":"título exacto del artículo de Wikipedia en inglés de lo que se VE". Solo cosas cuya foto principal en Wikipedia las muestra claras: monumento, lugar, animal, planta, comida, instrumento, bandera ("Flag of Japan"), cuadro anterior a 1930, planeta o persona histórica. Nunca películas, series, personajes, logos, marcas, canciones ni ideas. Si la categoría es de eso, busca algo de ella que sí se pueda fotografiar (en Cine: un lugar de rodaje, un animal o una persona). La pregunta trata de lo que se ve, empieza por mirar la foto ("¿Qué animal es este?", "¿En qué país queda este lugar?", "¿Quién pintó este cuadro?") y no nombra la respuesta ni lo que aparece', fill: '"correcta":"palabra". La pregunta lleva ____', numeric: '"correcta":"número con unidad". Un número menor de 100 que se pueda recordar, contar o calcular (jugadores, cuerdas, países, patas); nunca medidas, récords ni conteos de especialista',
   lightning: '"lista":[10 objetos {"p":"pregunta muy corta","r":"respuesta de 1 a 3 palabras"}]', audio: '"correcta":"qué suena","busqueda":"búsqueda de YouTube para hallar ese sonido"', chain: '"correcta":"3 ejemplos válidos". La pregunta da la palabra inicial y la regla',
   song: '"correcta":"título de la canción y artista","busqueda":"título artista audio oficial". La pregunta pide seguir cantando cuando la música pare. No escribas letra de la canción',
   ...Object.fromEntries(Object.entries(GAMES).map(([k, g]) => [k, g.pide])),
@@ -76,11 +78,11 @@ ${plan.map((p, i) => `${i + 1}. tipo "${p.tipo}", categoría "${p.categoria}". C
 Toda pregunta lleva además "revision","tipo","categoria","pregunta","explicacion" (1 frase) y "pista": 1 o 2 frases completas que ayudan a deducir. La pista nunca contiene la respuesta, ni palabras de ella, ni sinónimos.
 No repitas: ${asked.join(' | ') || 'nada aún'}
 Responde solo JSON: {"preguntas":[...]}`;
-  const read = out => [].concat(out?.preguntas || out || []).map((r, i) => normalizeQuestion({ ...r, tipo: plan[i]?.tipo || r.tipo, categoria: plan[i]?.categoria || r.categoria })).filter(q => q && !asked.includes(askKey(q)));
+  const read = out => [].concat(out?.preguntas || out || []).map((r, i) => normalizeQuestion({ ...r, imageUrl: '', tipo: plan[i]?.tipo || r.tipo, categoria: plan[i]?.categoria || r.categoria })).filter(q => q && !asked.includes(askKey(q)));
   let list = read(await ask(prompt)); if (!list.length) list = read(await ask(prompt)); // a veces llega vacía o repetida: un reintento
   if (!list.length) throw new Error('Gemini devolvió preguntas incompletas. Intenta otra vez.');
   store.set('trivia_asked_questions', JSON.stringify([...asked, ...list.map(askKey)].slice(-100)));
-  return list;
+  return conImagen(list);
 }
 export async function makeHint(q, answer) {
   const d = await ask(`Pregunta de trivia: ${JSON.stringify(q.text)}. Respuesta secreta: ${JSON.stringify(answer)}. Escribe una pista útil de 1 o 2 frases completas, en español. Nunca incluyas la respuesta, partes de ella ni sinónimos. JSON: {"pista":"..."}`);
@@ -98,12 +100,44 @@ JSON: {"cartas":[{"i":0,"accion":"","objetivo":"","valor":0}]}`);
   for (const r of d.cartas || []) { const c = todo[r.i]; if (!c) continue; c.action = ACTIONS[r.accion] ? r.accion : 'manual'; c.target = ['self', 'team', 'player', 'any'].includes(r.objetivo) ? r.objetivo : c.target; if (c.action === 'restrict' && c.target === 'self') c.target = 'any'; c.val = +r.valor || 0; c.actionFor = cardHash(c); }
   return todo.length;
 }
+// Foto del artículo exacto. Un resultado parecido no sirve: traía fotos que no tenían que ver.
 export async function findImage(title) {
-  for (const l of ['en', 'es']) try {
-    const u = `https://${l}.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&piprop=thumbnail&pithumbsize=960&generator=search&gsrlimit=3&gsrsearch=${encodeURIComponent(title)}`;
-    const p = Object.values((await (await fetch(u)).json()).query?.pages || {}).sort((a, b) => a.index - b.index).find(x => x.thumbnail); if (p) return p.thumbnail.source;
+  if (!title) return '';
+  const igual = t => { const a = plain(t), b = plain(title); return a === b || a.startsWith(b + ' ') || b.startsWith(a + ' '); };
+  for (const l of ['en', 'es']) for (const que of ['titles=', 'generator=search&gsrlimit=5&gsrsearch=']) try {
+    const u = `https://${l}.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&piprop=thumbnail&pithumbsize=960&${que}${encodeURIComponent(title)}`;
+    const p = Object.values((await (await fetch(u, { signal: AbortSignal.timeout?.(8000) })).json()).query?.pages || {}).sort((a, b) => a.index - b.index)
+      .find(x => x.thumbnail && (que === 'titles=' || igual(x.title)) && !/locator|location|[_-]map|orthographic|logo/i.test(x.thumbnail.source)); if (p) return p.thumbnail.source;
   } catch { /* probar siguiente */ }
   return '';
+}
+const carga = url => !url ? false : typeof Image === 'undefined' ? true : new Promise(ok => { const i = new Image(); i.onload = () => ok(i.naturalWidth > 0); i.onerror = () => ok(false); setTimeout(() => ok(false), 8000); i.src = url; });
+async function chica(url) { // foto reducida para que Gemini la mire
+  if (typeof document === 'undefined') return [];
+  const b = await createImageBitmap(await (await fetch(url)).blob()), k = Math.min(1, 448 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = b.width * k; c.height = b.height * k;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height); return [{ inline_data: { mime_type: 'image/jpeg', data: c.toDataURL('image/jpeg', .8).split(',')[1] } }];
+}
+// Gemini mira las fotos en un solo pedido. Si no puede revisarlas, ninguna pasa: mejor una de la reserva que una equivocada.
+async function corresponden(qs) {
+  try {
+    const fotos = await Promise.all(qs.map(async (q, i) => [{ text: `Foto ${i + 1}:` }, ...await chica(q.imageUrl)]));
+    const d = await ask(`Revisa fotos para preguntas de trivia. Van en orden, numeradas. Para cada una: di qué se ve de verdad y luego si sirve. Sirve solo si muestra con claridad aquello de lo que habla la pregunta, si la respuesta correcta es cierta para lo que se ve y si la foto no trae escrita la respuesta. Un mapa, un libro, un logo o alguien que solo comparte el nombre no sirve.
+${qs.map((q, i) => `${i + 1}. Pregunta: ${JSON.stringify(q.text)}. Respuesta: ${JSON.stringify(q.options[q.answer[0]])}`).join('\n')}
+Responde solo JSON: {"fotos":[{"n":1,"se_ve":"...","sirve":true}]}`, fotos.flat());
+    return qs.map((_, i) => (d.fotos || []).find(f => +f.n === i + 1)?.sirve === true);
+  } catch { return qs.map(() => false); }
+}
+// Ninguna pregunta de imagen entra al juego sin su foto ya cargada y revisada. Si no hay, sale una de la reserva; sin internet, una de selección múltiple.
+export async function conImagen(list) {
+  const libre = t => shuffle(BANK.filter(q => q.tipo === t && !list.some(x => x.text === q.pregunta && x.imageUrl === (q.imageUrl || '')))), fotos = libre('image');
+  const propia = q => BANK.some(x => x.imageUrl && x.imageUrl === q.imageUrl), bien = new Set();
+  await Promise.all(list.filter(q => q.type === 'image').map(async q => { q.imageUrl ||= await findImage(q.search); if (await carga(q.imageUrl)) bien.add(q); }));
+  const nuevas = [...bien].filter(q => !propia(q)); if (nuevas.length) (await corresponden(nuevas)).forEach((ok, i) => { if (!ok) bien.delete(nuevas[i]); });
+  return Promise.all(list.map(async q => {
+    if (q.type !== 'image' || bien.has(q)) return q;
+    for (let i = 0; i < 3 && fotos.length; i++) { const r = fotos.pop(); if (await carga(r.imageUrl)) return normalizeQuestion(r); }
+    return normalizeQuestion(libre('multiple')[0]);
+  }));
 }
 export const ytId = u => String(u).match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/)?.[1] || '';
 export const ytStart = u => { const m = String(u).match(/[?&](?:t|start)=(\d+)/); return m ? +m[1] : 0; };
