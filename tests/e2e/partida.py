@@ -22,6 +22,12 @@ with sync_playwright() as pw:
     h.wait_for_timeout(500); h.screenshot(path=OUT+'2lobby.png'); tv.wait_for_selector('text=Toto'); tv.screenshot(path=OUT+'t1lobby.png')
     h.click('text=Empezar partida'); h.select_option('[data-change=gtype]','quiz'); h.click('[data-act=giros]'); h.click('[data-act=gn][data-n="5"]'); h.click('text=Usar 5 de reserva'); h.wait_for_selector('text=Revelar pregunta'); tv.wait_for_selector('text=Próxima categoría'); tv.screenshot(path=OUT+'t2cat.png')
     h.click('text=Revelar pregunta'); tv.wait_for_selector('.tv .leaf:not(.only)')
+    # fila: ordenar, sacar y leer lo que viene
+    fl=lambda: [x.split('\n')[-1] for x in h.locator('.fila .ver').all_inner_texts()]
+    a0=fl(); assert len(a0)==4; h.click('[aria-label="Poner de primera la 4"]'); h.wait_for_function("t=>document.querySelector('.fila .ver').innerText.endsWith(t)",arg=a0[3]); assert fl()==[a0[3],*a0[:3]]
+    h.click('[aria-label="Bajar la 1"]'); h.wait_for_function("t=>document.querySelector('.fila .ver').innerText.endsWith(t)",arg=a0[0]); h.click('.fila .ver >> nth=0'); h.wait_for_selector('.fila .det .ans'); h.wait_for_timeout(400); h.locator('.fila').scroll_into_view_if_needed(); h.screenshot(path=OUT+'fila.png',full_page=True); assert not any(t in tv.inner_text('body') for t in a0)
+    h.set_viewport_size({'width':390,'height':844}); h.locator('.fila').scroll_into_view_if_needed(); h.wait_for_timeout(300); h.screenshot(path=OUT+'fila-390.png'); h.set_viewport_size({'width':1440,'height':900}); h.click('.fila .ver >> nth=0')
+    print('OK fila')
     # carta en vivo: dock abierto + celular, sin tocar nada
     def give(name,card):
         h.click(f'[aria-label="Dar carta a {name}"] >> visible=true'); h.click(f'.modal .mini:has-text("{card}")')

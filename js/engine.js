@@ -11,7 +11,7 @@ export const TEAM_DEFS = [
   { name: 'Los Grifos', color: '#74b4f2', crest: 'grifo' },
   { name: 'Los Basiliscos', color: '#bd9bf5', crest: 'basilisco' },
 ];
-export const VER = '2026-12-30.21'; // la sube `npm run version` antes de publicar; TV y celulares abiertos se actualizan solos
+export const VER = '2026-12-30.23'; // la sube `npm run version` antes de publicar; TV y celulares abiertos se actualizan solos
 export const COLORS = ['#e6b54a', '#ee6b52', '#74b4f2', '#bd9bf5', '#a8d15c', '#f291b8', '#5fd0c5', '#e9e2d0'];
 export const Q_TYPES = {
   multiple: 'Selección múltiple', truefalse: 'Verdadero o falso', order: 'Ordenar', multianswer: 'Varias correctas',
@@ -342,8 +342,8 @@ const HOST = {
   propOk(S, a, C) { const x = S.props?.find(x => x.id === a.id); if (x && applyProp(S, C, x, a.target)) S.props = S.props.filter(y => y !== x); },
   propNew(S, a, C) { const x = S.props?.find(x => x.id === a.id); if (x && !fill(S, C, x)) S.props = S.props.filter(y => y !== x); },
   propNo(S, a) { S.props = S.props?.filter(x => x.id !== a.id); },
-  misGive(S, a, C) { // el host la da directo. id 'todos' o un jugador; i: una de la lista, o nada: n al azar
-    const con = S.players.filter(p => p.dev), l = a.id === 'todos' ? (con.length ? con : S.players) : S.players.filter(p => p.id === a.id), fija = a.i != null && a.i !== '' ? (C.missions || MISIONES)[a.i] : null;
+  misGive(S, a, C) { // el host la da directo. id 'todos', un jugador, o ti: un equipo; i: una de la lista, o nada: n al azar
+    const con = S.players.filter(p => p.dev), l = a.id === 'todos' ? (con.length ? con : S.players) : S.players.filter(p => a.id ? p.id === a.id : p.ti === +a.ti), fija = a.i != null && a.i !== '' ? (C.missions || MISIONES)[a.i] : null;
     for (const p of l) for (let k = fija ? 1 : Math.min(50, Math.max(1, Math.floor(+a.n) || 1)); k--;) { const m = fija || pickMission(C, p); if (m?.text) setMission(S, C, p, m); }
   },
   misDrop(S, a) { const p = player(S, a.id), m = laMis(p, a.uid); if (m) sinMis(p, m); },
@@ -369,6 +369,9 @@ const HOST = {
     const q = curQ(S); if (S.qPhase !== 'revealed' || !q || noBuzz(q) || q.type === 'lightning' || S.won === q.id || !S.teams[a.ti] || (a.id && player(S, a.id)?.ti !== +a.ti)) return;
     S.qPhase = 'question'; S.buzz = { open: false, id: uid(), first: { ti: +a.ti, id: a.id || null } }; HOST.mark(S, { ok: true }, C); },
   reveal(S) { if (curQ(S)) { S.qPhase = 'revealed'; S.buzz.open = false; } },
+  // Fila: solo se toca lo que aún no ha salido
+  qMove(S, a) { const i = S.queue.findIndex(q => q.id === a.qid), min = S.qi + 1; if (i < min) return; const [q] = S.queue.splice(i, 1); S.queue.splice(Math.min(S.queue.length, Math.max(min, a.to === 'first' ? min : i + (+a.to || 0))), 0, q); },
+  qDel(S, a) { const i = S.queue.findIndex(q => q.id === a.qid); if (i > S.qi) S.queue.splice(i, 1); },
   next(S, a, C) { if (S.qPhase !== 'none' || S.qi + 1 < S.queue.length) advance(S, C); },
   image(S, a) { const q = S.queue.find(x => x.id === a.qid); if (q) q.imageUrl = a.url; },
   hint(S, a) { if (a.text) { const q = curQ(S); if (q) q.hint = a.text; } hintNow(S); },

@@ -46,8 +46,11 @@ Fiesta tipo Bamboozled: pasan cosas, no solo preguntas. Lista y reglas en `js/ga
 - `conImagen()`: ninguna entra al juego sin su foto cargada. La foto sale del artículo exacto de Wikipedia y Gemini la mira para confirmar que corresponde; si no hay, no corresponde o no se pudo revisar, se cambia por una de la reserva (22 revisadas a mano) y sin internet por una de selección múltiple.
 
 ## Misiones y ganador
-- Cada jugador puede tener misiones sin límite (`p.mis` es lista). El host las da directo desde el panel o tocando al jugador: una elegida o varias al azar, a uno o a todos.
+- Cada jugador puede tener misiones sin límite (`p.mis` es lista). El host las da directo desde la ventana de dar carta (+ del jugador o equipo): una elegida o varias al azar, a uno o a todos.
 - Revelada sin ganador por timbre, el host toca quién la ganó (`award`); suma una vez por pregunta.
+
+## Fila de preguntas
+- El host ve lo que viene, lo reordena (`qMove`) o lo saca (`qDel`), y agrega más mientras se juega. Nunca llega a TV ni celulares.
 
 ## Rescate
 - A las 2 erradas acumuladas de un equipo (no tienen que ser seguidas), el host recibe un mini juego de un solo equipo (susurro, mímica, tabú, tararea, imita, dibujo, tres) para aprobar, cambiar o descartar. Aprobado, sale después de la pregunta actual y juega ese equipo; la cuenta vuelve a 0.
