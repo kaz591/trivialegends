@@ -20,6 +20,7 @@ Especificación completa de producto: `docs/SPEC.md`. Léela antes de cambiar co
 | `js/engine.js` | Motor puro. Reglas del juego. Sin DOM ni red |
 | `js/cards.js` | Mazo, acciones, migración de cartas viejas |
 | `js/games.js` | Mini juegos, sorpresas y misiones, como datos |
+| `js/grupo.js` | Mini juegos de grupo: reglas y vista pública |
 | `js/stats.js` | Estadísticas, puro |
 | `js/net.js` | Firebase + BroadcastChannel. Estado, acciones, presencia |
 | `js/host.js` `js/tv.js` `js/player.js` | Una vista por modo (`?mode=tv`, `?mode=player`) |

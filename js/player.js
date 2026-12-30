@@ -1,6 +1,7 @@
 import { byDev, canBuzz, targetKinds, needsTarget, targetName, effectsOn, player } from './engine.js';
 import { cop, price } from './engine.js';
 import { GAMES } from './games.js';
+import { esGrupo } from './grupo.js';
 import { openRoom, cleanCode } from './net.js';
 import { $, esc, put, toast, bind, modal, closeModal, modalId, crest, cardFace, effChip, effSentence, until, now, setSkew, ic, d20, runDice, landed, wake, title, STATUS } from './ui.js';
 import { leftText } from './engine.js';
@@ -49,6 +50,7 @@ function gameView() {
   const t = S.teams[me.ti], fx = mine(), sent = S.effects.filter(e => !e.good && e.from && (e.from.id ? e.from.id === me.id : e.from.ti === me.ti) && !fx.includes(e)), f = S.buzz.first; let mid;
   if (S.phase === 'end') { const r = [...S.teams].sort((a, b) => b.score - a.score); mid = `<div class="wait ${r[0] === t ? 'win' : ''}">${r[0] === t ? 'Ganaron la partida' : `Victoria de ${esc(r[0].name)}`}</div>`; }
   else if (S.mg && S.qPhase === 'question') mid = juego(S.mg);
+  else if (S.mj && S.qPhase === 'question' && esGrupo(S.q?.type)) mid = grupo(S.mj);
   else if (S.q?.type === 'precio' && S.qPhase === 'question' && S.selected.includes(me.id)) mid = precio();
   else if (canBuzz(S, me)) mid = `<button class="dome" data-act="buzz">${ic('bell', 44)}Timbrar</button>`;
   else if (f?.id === me.id) mid = '<div class="wait win">Tienes la palabra. Responde.</div>';
@@ -64,6 +66,19 @@ function gameView() {
   ${hand('Mis cartas', me.hand, 'Con dos aciertos puedes ganar una carta.')}${t.hand.length ? hand(`Cartas de ${esc(t.name)}`, t.hand, '') : ''}
   ${sent.length ? `<section class="sec"><h2>Tus cartas problema en juego</h2>${sent.map(e => `<div>${effSentence(S, e)}, <span${until(e)}>${leftText(e, now())}</span></div>`).join('')}</section>` : ''}
   <button class="btn quiet" data-act="leave">Salir de la sala</button></div>`;
+}
+let borr = { w: ['', '', ''] }; // lo que se va escribiendo sobrevive a cada repintado
+function grupo(m) {
+  const q = S.q, g = GAMES[q.type]; if (borr.q !== q.id) borr = { q: q.id, w: ['', '', ''], lie: null, v: null };
+  const caja = (x, win = true) => `<div class="wait ${win ? 'win' : ''}"><h2>${g.icon} ${g.name}</h2>${S.timer ? `<div class="count" data-count="${S.timer.until}"></div>` : ''}<p>${esc(q.text)}</p>${x}</div>`, nom = id => esc(targetName(S, { id }));
+  const tres = n => [0, 1, 2].map(i => `<input data-input="borr" data-i="${i}" data-k="b${i}" value="${esc(borr.w[i])}" maxlength="${n}" autocomplete="off" required aria-label="${n > 40 ? 'Frase' : 'Palabra'} ${i + 1}" placeholder="${n > 40 ? 'Frase' : 'Palabra'} ${i + 1}">`);
+  const ya = l => l.some(x => x.id === me.id);
+  if (q.type === 'probable') return caja(`<div class="row">${S.players.filter(p => p.dev).map(p => `<button class="pl" style="--c:${esc(S.teams[p.ti].color)}" data-act="vota" data-v="${p.id}" aria-pressed="${borr.v === p.id}">${esc(p.name)}</button>`).join('')}</div>${ya(m.votes) ? '<p>Voto enviado. Puedes cambiarlo.</p>' : ''}`);
+  if (q.type === 'bomba') return !m.on ? caja('<p>Prepárate. El host enciende la mecha.</p>', false) : m.turno.id === me.id ? caja('<div class="bomba viva">💣</div><p>¡La tienes tú! Di una y pásala.</p><button class="btn pri big wide" data-act="pasa">¡Pasar la bomba!</button>') : caja(`<p>La tiene ${esc(targetName(S, m.turno))}</p>`, false);
+  if (q.type === 'cien') return caja(`<p>${m.steal ? `¡Roba ${esc(S.teams[(m.ti + 1) % S.teams.length].name)}! Un solo intento.` : m.ti === me.ti ? 'Juega tu equipo. Digan respuestas en voz alta.' : `Juega ${esc(S.teams[m.ti].name)}. A los 3 fallos pueden robar.`}</p>`, m.steal ? me.ti === (m.ti + 1) % S.teams.length : m.ti === me.ti);
+  if (q.type === 'telepatia') return !m.duo[me.ti].includes(me.id) ? caja('<p>Esta vez juega otra pareja. No les ayudes.</p>', false) : caja(`<form class="stack" data-submit="palabras"><p>Con ${nom(m.duo[me.ti].find(id => id !== me.id))}, sin hablarse</p>${tres(30).join('')}<button class="btn pri big wide">${ya(m.words) ? 'Cambiar palabras' : 'Enviar'}</button>${ya(m.words) ? '<p>Enviadas.</p>' : ''}</form>`);
+  if (!m.items) return m.id !== me.id ? caja(`<p>${m.id ? `${nom(m.id)} está escribiendo` : 'Espera al host'}</p>`, false) : caja(`<form class="stack" data-submit="frases"><p>Escribe tres y marca la mentira</p>${tres(90).map((x, i) => `<div class="frase">${x}<button type="button" class="btn" data-act="miente" data-i="${i}" aria-pressed="${borr.lie === i}">Mentira</button></div>`).join('')}<button class="btn pri big wide">Enviar</button></form>`);
+  return m.ti === me.ti ? caja('<p>Pon cara de póker. Votan los rivales.</p>', false) : caja(`<p>¿Cuál es mentira?</p>${m.items.map((x, i) => `<button class="btn wide" data-act="vota" data-v="${i}" data-n="1" aria-pressed="${borr.v === i}">${i + 1}. ${esc(x)}</button>`).join('')}${ya(m.votes) ? '<p>Voto enviado. Puedes cambiarlo.</p>' : ''}`);
 }
 function precio() {
   if (guessQ !== S.q.id) { guessQ = S.q.id; guess = ''; }
@@ -102,6 +117,9 @@ function pick(c) { const k = targetKinds(c); waitPick = false; modal(`<h2><span 
 const markUsed = u => { used.add(u); setTimeout(() => { used.delete(u); render(); }, 6000); };
 const acts = {
   close() { closeModal(); }, mis() { misSheet(); }, misClaim(d) { send('misClaim', { uid: me.mis.uid, target: d.id ? { id: d.id } : null }); closeModal(); toast('El host la revisa'); },
+  borr(d, el) { borr.w[d.i] = el.value; }, miente(d) { borr.lie = +d.i; render(); }, pasa() { send('mj', {}); }, vota(d) { borr.v = d.n ? +d.v : d.v; send('mj', { v: borr.v }); render(); },
+  palabras() { const l = borr.w.map(x => x.trim().toLowerCase()); if (new Set(l).size < 3) return toast('Escribe tres palabras distintas', true); send('mj', { w: borr.w }); toast('Palabras enviadas'); },
+  frases() { if (borr.lie == null) return toast('Marca cuál es la mentira', true); send('mj', { items: borr.w, lie: borr.lie }); toast('Enviado'); },
   guess(d, el) { if (el.name === 'v') { const n = +el.value.replace(/\D/g, ''); el.value = guess = n ? cop(n) : ''; return; } if (!price(guess)) return toast('Escribe un precio en pesos', true); send('guess', { v: guess }); toast(`Enviaste ${guess}`); }, code(d, f) { room = cleanCode(f.c.value); if (room.length < 4) return toast('Código incompleto', true), room = ''; history.replaceState(null, '', `?mode=player&room=${room}`); connect(); render(); },
   recode() { net?.close(); room = ''; S = null; render(); }, team(d) { ti = d.i === '' ? null : +d.i; slot = null; err = ''; render(); }, name(d, el) { name = el.value; }, slot(d) { slot = d.id; const p = player(S, d.id); if (!name.trim()) name = p.name; render(); },
   join(d, f) { name = f.n.value.trim(); if (!name) return; ls.set('tol_name', name); joining = true; err = ''; send('join', { ti, name, slot }); render(); setTimeout(() => { if (joining && !me) { joining = false; err = 'El host no respondió. Revisa que su pantalla siga abierta e intenta otra vez.'; render(); } }, 7000); },

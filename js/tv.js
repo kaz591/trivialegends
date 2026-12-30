@@ -1,6 +1,7 @@
 import { canBuzz, targetName, leftText } from './engine.js';
 import { cop, champs } from './engine.js';
 import { GAMES } from './games.js';
+import { esGrupo, FALLOS } from './grupo.js';
 import { openRoom, cleanCode } from './net.js';
 import { $, esc, nl, put, qr, link, crest, cardFace, until, now, setSkew, ic, d20, runDice, landed, wake, raceText, insightList, title, STATUS } from './ui.js';
 const room = cleanCode(new URLSearchParams(location.search).get('room')); let S = null, status = 'connecting', seenEv, seenScore, showEv = null, goal = null; const L = 'ABCDEF';
@@ -42,6 +43,15 @@ function velas() {
     const lado = i < 12, n = lado ? i % 6 : i - 12, d = lado ? [.95, .3, .7, .15, .85, .45][i < 6 ? n : 5 - n] : [.25, .75, .4, .9, .3][n];
     const izq = lado ? (i < 6 ? 1.5 : 82) + (n % 2) * 8.5 + r() * 5 : 22 + n * 12.5 + r() * 6, top = lado ? 27 + n * 6.6 + r() * 3 : (n % 2 ? -1 : 2) + r() * 4; return `<span class="${d > .55 ? 'cerca' : ''}" style="left:${izq.toFixed(1)}%;top:${top.toFixed(1)}%;width:${(.42 + d * 1.25).toFixed(2)}vw;opacity:${(.6 + d * .4).toFixed(2)};animation-duration:${(6 + r() * 6).toFixed(1)}s;animation-delay:-${(r() * 12).toFixed(1)}s"><i style="animation-delay:-${(r() * 2).toFixed(2)}s"></i></span>`; }).join('')}</div>`);
 }
+function grupo(q) {
+  const m = S.mj, g = GAMES[q.type], rev = S.qPhase === 'revealed', nom = id => esc(targetName(S, { id })), li = (b, t, c = '') => `<li class="${c}"><b>${b}</b>${t}</li>`; let h = '';
+  if (q.type === 'probable') { const n = {}; m.votes.forEach(v => { if (v.v) n[v.v] = (n[v.v] || 0) + 1; }); h = rev ? `<ul class="opts">${Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id, k]) => li(k, nom(id), m.top.includes(id) ? 'right' : '')).join('') || li('–', 'Nadie votó')}</ul>` : `<p class="q"><b>${m.votes.length} ${m.votes.length === 1 ? 'voto' : 'votos'}</b></p>`; }
+  if (q.type === 'verdades') h = m.items ? `<p><b>${nom(m.id)}</b> dice:</p><ul class="opts one">${m.items.map((x, i) => li(i + 1, esc(x), rev ? i === m.lie ? 'right' : 'gone' : '')).join('')}</ul><p><b>${rev ? `La mentira es la ${m.lie + 1}. ${m.votes.filter(v => v.v !== m.lie).length} engañados` : `¿Cuál es mentira? ${m.votes.length} ${m.votes.length === 1 ? 'voto' : 'votos'}`}</b></p>` : `<p class="q"><b>${m.id ? `${nom(m.id)} está escribiendo` : 'Elijan quién cuenta'}</b></p>`;
+  if (q.type === 'bomba') h = `<div class="bomba ${m.on ? 'viva' : ''}">${rev ? '💥' : '💣'}</div><p class="q"><b>${m.out ? `¡Boom! ${esc(targetName(S, m.out))}` : `${m.on ? 'La tiene' : 'Empieza'} ${esc(targetName(S, m.turno))}`}</b></p>`;
+  if (q.type === 'telepatia') h = `<ul class="opts one">${S.teams.map((t, ti) => m.duo[ti].length ? li(rev ? m.hits[ti].length : '🧠', m.duo[ti].map(id => { const w = m.words.find(x => x.id === id); return `${nom(id)}${rev ? `: ${w ? w.w.map(esc).join(', ') : 'nada'}` : w ? ' ✓' : ''}`; }).join(rev ? '<br>' : ' y '), rev && m.hits[ti].length ? 'right' : '') : '').join('')}</ul>`;
+  if (q.type === 'cien') h = `<ul class="opts cien" style="--f:${Math.ceil(m.slots.length / 2)}">${m.slots.map((s, i) => s ? li(s.n, esc(s.p), s.ok ? 'right' : 'tarde') : li(i + 1, '', 'tapa')).join('')}</ul><p class="fallos"><b>${m.win != null ? `Gana ${esc(S.teams[m.win].name)}` : m.steal ? `¡Roba ${esc(S.teams[(m.ti + 1) % S.teams.length].name)}!` : `Juega ${esc(S.teams[m.ti].name)}`}</b> <span aria-label="${m.x} fallos">${Array.from({ length: FALLOS }, (_, i) => `<i class="${i < m.x ? 'si' : ''}">✕</i>`).join('')}</span></p>`;
+  return `<section class="leaf"><h2 class="cat">${g.icon} ${esc(g.name)}</h2><p class="q">${nl(q.text)}</p>${S.timer && ve('clock') ? `<div class="count" style="color:#8b1a10;text-shadow:none" data-count="${S.timer.until}"></div>` : ''}${h}</section>`;
+}
 function mid() {
   const q = S.q, f = S.buzz.first; let h = '';
   if (f) { const t = S.teams[f.ti]; h += `<div class="first" ${css(t)}>${ic('bell', 40)}<strong>${esc(f.id ? targetName(S, f) : t.name)}</strong>${f.id ? `<span>${esc(t.name)}</span>` : ''}</div>`; }
@@ -51,6 +61,7 @@ function mid() {
   if (!q) h += '<section class="leaf only"><h2 class="cat">Prepárense</h2><p class="q">Viene la próxima tanda</p></section>';
   else if (!q.text) h += `<section class="leaf only"><p class="q">${GAMES[q.type] ? `Mini juego: ${GAMES[q.type].icon} ${esc(GAMES[q.type].name)}` : 'Próxima categoría'}</p><h2 class="cat">${esc(q.cat)}</h2></section>`;
   else if (S.mg) h += juego(q);
+  else if (S.mj && esGrupo(q.type)) h += grupo(q);
   else {
     h += `<section class="leaf"><h2 class="cat">${GAMES[q.type] ? `${GAMES[q.type].icon} ${esc(GAMES[q.type].name)}: ` : ''}${esc(q.cat)}</h2>${GAMES[q.type] ? `<p>${esc(GAMES[q.type].regla)}</p>` : ''}${q.imageUrl ? `<img class="pic" src="${esc(q.imageUrl)}" alt="">` : ''}<p class="q ${q.type === 'emojis' ? 'emo' : ''}">${nl(q.text)}</p>`;
     if (S.timer && ve('clock')) h += `<div class="count" style="color:#8b1a10;text-shadow:none" data-count="${S.timer.until}"></div>`;

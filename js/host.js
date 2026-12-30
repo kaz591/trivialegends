@@ -3,6 +3,7 @@ import { DEFAULT_CARDS, ACTIONS, TYPES, normalizeDeck, normalizeCard, cardHash, 
 import * as AI from './ai.js';
 import { BANK } from './bank.js';
 import { stats } from './stats.js';
+import { esGrupo, turnoBomba, coinciden, FALLOS } from './grupo.js';
 import { GAMES, GIROS, MISIONES, CUENTA, isGame, isTurn } from './games.js';
 import { openRoom, roomCode, cleanCode } from './net.js';
 import { $, esc, nl, put, toast, bind, modal, closeModal, modalId, qr, link, crest, cardFace, effChip, effSentence, raceText, insightList, title, STATUS, ic, d20, runDice, landed, now } from './ui.js';
@@ -34,7 +35,7 @@ export function start() {
   ui.read = S.log?.length || 0;
   net = openRoom(S.room, { role: 'host', dev: 'host', onAction: (a, from) => { if (go(a.t, a, from) && a.t === 'buzz') beep(); }, onStatus: s => { status = s; render(); }, onPresence: p => { online = p; render(); } });
   navigator.locks?.request('tol-host', { ifAvailable: true }, l => l ? new Promise(() => {}) : toast('Ya tienes otra pestaña del host abierta. Usa solo una.', true));
-  setInterval(() => { if (S.timer && S.timer.until !== rang && S.timer.until <= Date.now()) { rang = S.timer.until; beep(); } if (S.effects?.some(e => e.unit === 'minutos' && !e.pending && e.until <= Date.now())) go('tick'); }, 1000);
+  setInterval(() => { if (S.mj?.on && S.mj.until <= Date.now()) { go('tick'); beep(); } if (S.timer && S.timer.until !== rang && S.timer.until <= Date.now()) { rang = S.timer.until; beep(); } if (S.effects?.some(e => e.unit === 'minutos' && !e.pending && e.until <= Date.now())) go('tick'); }, 1000);
   sync();
 }
 let rang = 0; // reloj que ya sonó
@@ -108,6 +109,7 @@ function main() {
     if (ph === 'category') h += `<p>TV muestra solo la categoría. Tú puedes leer la pregunta antes.</p><div class="row"><button class="btn pri big" data-act="showQ">${ic('eye')}Revelar pregunta</button>${tip(`${esc(q.text)}${isTurn(q.type) ? '<br>' + nl(E.answerText(q)) : ''}`, 'Leer antes', 'question')}${regenBtn(rest)}</div>`;
     else if (isTurn(q.type)) h += turnGame(q, rev, rest);
     else if (q.type === 'precio') h += priceGame(q, rev, rest);
+    else if (esGrupo(q.type)) h += groupGame(q, rev, rest);
     else {
       h += `<p class="q">${nl(q.type === 'lightning' ? q.list[q.li].p : q.text)}</p>`;
       if (q.imageUrl) h += `<img class="pic" src="${esc(q.imageUrl)}" alt="Imagen de la pregunta">`; else if (q.type === 'image') h += `<div class="row"><p class="grow">No hallé imagen. Pega una dirección:</p><input data-change="img" data-id="${q.id}" placeholder="https://" aria-label="Dirección de imagen"></div>`;
@@ -123,7 +125,7 @@ function main() {
       else h += `<div class="row"><button class="btn pri big" data-act="next">${ic('next')}${rest ? `Siguiente, quedan ${rest}` : 'Cerrar tanda'}</button></div>`;
     }
     h += '</section>';
-    if (!rev && !isTurn(q.type) && q.type !== 'precio') h += buzzer(); else if (!rev && !(isTurn(q.type) && ph !== 'category')) h += `<section class="sec">${campeones()}</section>`;
+    if (!rev && !E.noBuzz(q)) h += buzzer(); else if (!rev && !esGrupo(q.type) && !(isTurn(q.type) && ph !== 'category')) h += `<section class="sec">${campeones()}</section>`;
   }
   h += `<section class="sec"><h2>Robar carta</h2><div class="row">${Object.entries(TYPES).map(([k, v]) => `<button class="btn t-${k}" style="border-left:6px solid var(--k)" data-act="draw" data-type="${k}">${v}</button>`).join('')}<button class="btn" data-act="diceMenu">${ic('dice')}Lanzar D20</button><button class="btn" data-act="write">${ic('pencil')}Escribir pregunta</button></div></section>`;
   if (q && ph !== 'none') h += `<details ${ui.genOpen ?? (rev && !rest) ? 'open' : ''}><summary class="btn quiet" data-act="genOpen">${ic('wand')}Generar más preguntas</summary>${genForm()}</details>`;
@@ -134,6 +136,33 @@ const mias = () => store.json('trivia_custom_categories', []);
 const typeOpts = v => [['Preguntas', t => !isGame(t)], ['Mini juegos', isGame]].map(([n, f]) => `<optgroup label="${n}">${Object.entries(E.Q_TYPES).filter(([k]) => f(k)).map(([k, t]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${isGame(k) ? GAMES[k].icon + ' ' : ''}${t}</option>`).join('')}</optgroup>`).join('');
 const regenBtn = rest => `<button class="btn parch" data-act="regen" ${ui.busy ? 'disabled' : ''}>${ic('rotate')}${ui.busy ? 'Creando' : 'Regenerar esta'}</button>${rest ? `<button class="btn parch" data-act="regenRest" ${ui.busy ? 'disabled' : ''}>${ic('rotate')}Regenerar las ${rest} que faltan</button>` : ''}`;
 const clockRow = s => `<div class="row">${S.timer ? `<div class="count" style="font-size:56px;color:var(--ink);text-shadow:none" data-count="${S.timer.until}"></div><button class="btn parch" data-act="timer" data-stop="1">Parar reloj</button>` : `<button class="btn parch" data-act="timer" data-s="${s}">${ic('timer')}Iniciar ${s + S.bonusTime} segundos</button>`}</div>`;
+// Mini juegos de grupo: el host arranca, juzga y cierra. Los secretos los ve solo él, y solo al final.
+function groupGame(q, rev, rest) {
+  const m = S.mj, g = GAMES[q.type], op = (o, t, cls = 'parch', x = '') => `<button class="btn ${cls}" data-act="mj" data-op="${o}" ${x}>${t}</button>`, nom = id => esc(E.player(S, id)?.name || '?'), con = S.players.filter(p => p.dev).length;
+  let h = `<p class="q">${nl(q.text)}</p><p>${g.regla}</p>`; if (!m) return h;
+  const sig = `<div class="row"><button class="btn pri big" data-act="next">${ic('next')}${rest ? `Siguiente, quedan ${rest}` : 'Cerrar tanda'}</button></div>`, pie = `<button class="btn parch" data-act="next">${ic('next')}Pasar</button>${regenBtn(rest)}`;
+  const eq = (o, on) => `<div class="row">${S.teams.map((t, ti) => `<button class="pl" ${css(t)} data-act="mj" data-op="${o}" data-ti="${ti}" aria-pressed="${ti === on}">${crest(t, 18)}${esc(t.name)}</button>`).join('')}</div>`;
+  if (q.type === 'cien') {
+    const rival = S.teams[(m.ti + 1) % S.teams.length].name;
+    if (rev) return h + `<div class="ans">${m.open.length ? `${esc(S.teams[m.win ?? m.ti].name)} suma ${m.open.length}` : 'Nadie suma'}<br>${nl(E.answerText(q))}</div>${sig}`;
+    return h + (m.open.length || m.x ? '' : `<b>¿Qué equipo empieza?</b>${eq('quien', m.ti)}`) + `<p><b>${m.steal ? `¡Roba ${esc(rival)}! Tienen un solo intento.` : `Juega ${esc(S.teams[m.ti].name)}. Fallos: ${m.x} de ${FALLOS}`}</b></p><p>Toca la respuesta que digan. Solo tú las ves.</p><div class="tab100">${q.list.map((s, i) => `<button class="btn ${m.open.includes(i) ? 'ok' : 'parch'}" data-act="mj" data-op="esta" data-i="${i}" ${m.open.includes(i) ? 'disabled' : ''}>${esc(s.p)} <b>${s.n}</b></button>`).join('')}</div><div class="row">${op('no', `${ic('x')}No está`, 'no big')}${pie}</div>`;
+  }
+  if (q.type === 'bomba') {
+    if (rev) return h + `<div class="ans">💥 ${m.out ? `Le explotó a ${esc(E.targetName(S, m.out))}` : 'No explotó'}</div>${sig}`;
+    const o = turnoBomba(m); return h + `<p><b>${m.on ? `La tiene ${esc(E.targetName(S, o))}, ${esc(S.teams[o.ti].name)}` : `Empieza ${esc(E.targetName(S, o))}`}</b></p><div class="row">${m.on ? op('pasa', `${ic('next')}Vale, pasa la bomba`, 'ok big') : op('inicia', '💣 Encender la mecha', 'pri big')}${pie}</div>${m.on ? '<p>Cada quien la pasa desde su celular, o tú aquí. Explota entre 20 y 55 segundos.</p>' : ''}`;
+  }
+  const clock = clockRow(g.secs);
+  if (q.type === 'probable') {
+    if (rev) return h + `<div class="ans">${m.votes.map(v => `${nom(v.id)} votó por ${nom(v.v)}`).join('<br>') || 'Nadie votó'}</div>${sig}`;
+    return h + clock + `<p><b>${m.votes.length} de ${con} votos</b></p><div class="row">${op('cierra', `${ic('eye')}Mostrar resultado`, 'pri big')}${pie}</div>`;
+  }
+  if (q.type === 'verdades') {
+    if (rev) return h + `<div class="ans">Mentira de ${nom(m.id)}: ${esc(m.items?.[m.lie] || '')}<br>${m.votes.map(v => `${nom(v.id)} ${v.v === m.lie ? 'acertó' : 'cayó'}`).join('<br>')}</div>${sig}`;
+    if (!m.items) return h + `<b>¿Quién cuenta?</b>${eq('quien', m.ti)}<div class="row">${S.players.filter(p => p.ti === m.ti && p.dev).map(p => `<button class="pl" ${css(S.teams[p.ti])} data-act="mj" data-op="quien" data-ti="${p.ti}" data-id="${p.id}" aria-pressed="${p.id === m.id}">${esc(p.name)}</button>`).join('') || '<span>Ese equipo no tiene celulares conectados.</span>'}</div>${m.id ? `<p>${nom(m.id)} está escribiendo en su celular.</p>` : ''}<div class="row">${pie}</div>`;
+    return h + clock + `<p>${m.items.map((x, i) => `${i + 1}. ${esc(x)}`).join('<br>')}</p><p><b>${m.votes.length} votos de los rivales</b></p><div class="row">${op('cierra', `${ic('eye')}Mostrar la mentira`, 'pri big')}${pie}</div>`;
+  }
+  return h + (rev ? '' : clock) + S.teams.map((t, ti) => { const d = m.duo[ti], w = id => m.words.find(x => x.id === id); return `<p><b>${esc(t.name)}:</b> ${d.length ? d.map(id => `${nom(id)}${rev ? `: ${w(id)?.w.map(esc).join(', ') || 'no escribió'}` : w(id) ? ' ✓' : ' escribe'}`).join(rev ? '<br>' : ' y ') : 'necesita dos celulares'}${rev ? `<br>Coinciden: ${coinciden(m, ti).length}` : d.length ? ` ${op('duo', 'Otra pareja', 'parch', `data-ti="${ti}"`)}` : ''}</p>`; }).join('') + (rev ? sig : `<div class="row">${op('cierra', `${ic('eye')}Mostrar palabras`, 'pri big')}${pie}</div>`);
+}
 // Cada quien escribe su precio en el celular; el host cierra y el motor busca al ganador.
 function priceGame(q, rev, rest) {
   const l = S.guess || [], quien = g => esc(g.id ? E.player(S, g.id)?.name || '?' : S.teams[g.ti].name); let h = `<p class="q">${nl(q.text)}</p>`;
@@ -248,7 +277,7 @@ const copy = (t, m) => navigator.clipboard.writeText(t).then(() => toast(m), () 
 
 const acts = {
   close: closeModal, conn: openConn, settings(d) { ui.set = d.to || ui.set; openSettings(); },
-  propOk(d) { go('propOk', { id: d.p, target: d.ti == null ? null : tgt(d) }); }, propNew(d) { go('propNew', { id: d.p }); }, propNo(d) { go('propNo', { id: d.p }); }, misDrop(d) { go('misDrop', { id: d.id }); },
+  mj(d) { go('mj', { op: d.op, ti: d.ti, id: d.id, i: d.i }); }, propOk(d) { go('propOk', { id: d.p, target: d.ti == null ? null : tgt(d) }); }, propNew(d) { go('propNew', { id: d.p }); }, propNo(d) { go('propNo', { id: d.p }); }, misDrop(d) { go('misDrop', { id: d.id }); },
   tvPart(d) { go('tvPart', { k: d.p }); store.set('tol_tv', JSON.stringify(S.tvOff)); openSettings(); }, propMis(d, el) { go('propMis', { id: d.p, i: +el.value }); },
   mf(d, el) { const m = misiones[d.i]; if (d.f === 'text') m.text = el.value.trim(); else if (d.f === 'k') { m.k = el.value || undefined; m.goal ||= 1; } else m[d.f] = Math.min(20, Math.max(1, Math.round(+el.value) || 1)); ui.openCard = 'mis' + d.i; saveMis(); if (d.f !== 'text') openSettings(); },
   addMis() { misiones.push({ text: '', pts: 3 }); ui.openCard = 'mis' + (misiones.length - 1); saveMis(); openSettings(); $('.modal details[open] textarea')?.focus(); }, delMis(d) { if (confirm('¿Borrar esta misión?')) { misiones.splice(d.i, 1); ui.openCard = null; saveMis(); openSettings(); } },
@@ -299,6 +328,6 @@ const acts = {
   addCard() { const t = ui.set; deck[t].push(normalizeCard({ id: E.uid(), icon: '🃏', name: 'Carta nueva', effect: '', dur: { n: 1, unit: 'preguntas' } }, t)); ui.openCard = t + (deck[t].length - 1); saveDeck(); openSettings(); }, delCard(d) { if (confirm(`¿Borrar ${deck[d.t][d.i].name}?`)) { deck[d.t].splice(d.i, 1); ui.openCard = null; saveDeck(); openSettings(); } },
   resetDeck() { if (confirm('¿Restaurar estas cartas a las originales? Se pierden tus cambios en esta pestaña.')) { deck[ui.set] = DEFAULT_CARDS[ui.set].map(c => normalizeCard(c, ui.set)); saveDeck(); openSettings(); } },
   addCat(d, f) { const c = f.c.value.trim(); if (c) { store.set('trivia_custom_categories', JSON.stringify([...new Set([...store.json('trivia_custom_categories', []), c])])); openSettings(); } }, delCat(d) { const l = store.json('trivia_custom_categories', []); l.splice(d.i, 1); store.set('trivia_custom_categories', JSON.stringify(l)); openSettings(); },
-  write() { modal(`${head('Escribir pregunta')}<form class="stack" data-submit="wsave"><div class="f2"><label>Tipo<select name="t"><option value="multiple">Selección múltiple</option><option value="truefalse">Verdadero o falso</option><option value="order">Ordenar</option><option value="open">Abierta</option><option value="audio">Sonido</option>${Object.entries(GAMES).filter(([k]) => k !== 'tabu').map(([k, g]) => `<option value="${k}">${g.icon} ${g.name}</option>`).join('')}</select></label><label>Categoría<input name="c" required maxlength="60"></label></div><label>Pregunta<textarea name="p"></textarea></label><label>Respuesta<small>Múltiple: una opción por línea, la primera es la correcta. Ordenar: una por línea, en orden correcto. Verdadero o falso: V o F. Mini juegos por turnos: un reto por línea, y deja la pregunta vacía.</small><textarea name="r" required></textarea></label><label>Pista<input name="h"></label><button class="btn pri">Poner como siguiente</button></form>`, { cls: 'md', soft: false }); },
+  write() { modal(`${head('Escribir pregunta')}<form class="stack" data-submit="wsave"><div class="f2"><label>Tipo<select name="t"><option value="multiple">Selección múltiple</option><option value="truefalse">Verdadero o falso</option><option value="order">Ordenar</option><option value="open">Abierta</option><option value="audio">Sonido</option>${Object.entries(GAMES).filter(([k]) => k !== 'tabu').map(([k, g]) => `<option value="${k}">${g.icon} ${g.name}</option>`).join('')}</select></label><label>Categoría<input name="c" required maxlength="60"></label></div><label>Pregunta<textarea name="p"></textarea></label><label>Respuesta<small>Múltiple: una opción por línea, la primera es la correcta. Ordenar: una por línea, en orden correcto. Verdadero o falso: V o F. Mini juegos por turnos: un reto por línea, y deja la pregunta vacía. 100 personas dijeron: una por línea con sus puntos, como Café 30.</small><textarea name="r" required></textarea></label><label>Pista<input name="h"></label><button class="btn pri">Poner como siguiente</button></form>`, { cls: 'md', soft: false }); },
   wsave(d, f) { const l = f.r.value.split('\n').map(x => x.trim()).filter(Boolean); const q = E.normalizeQuestion({ tipo: f.t.value, categoria: f.c.value, pregunta: f.p.value, pista: f.h.value, opciones: l, correcta: l[0] }); if (!q) return toast('Falta la pregunta o faltan opciones para ese tipo', true); go('insert', { q }); closeModal(); },
 };

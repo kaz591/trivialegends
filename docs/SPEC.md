@@ -34,6 +34,14 @@ Fiesta tipo Bamboozled: pasan cosas, no solo preguntas. Lista y reglas en `js/ga
 
 - El precio es correcto: artículo o servicio de Medellín, precio en COP. Cada jugador lo escribe en su celular; gana el más cercano sin pasarse, y si todos se pasan, el más cercano. Nadie ve precios ajenos hasta cerrar. El host puede corregir el precio real y anotar por equipos sin celular.
 
+## Mini juegos de grupo (`js/grupo.js`, estado `S.mj`)
+- Más probable: todos votan por alguien; suma 1 cada voto con la mayoría (mínimo 2 iguales).
+- Dos verdades y una mentira: un jugador escribe y marca la mentira; votan los rivales; 1 punto por engañado.
+- La bomba: turnos alternados por equipo, mecha secreta de 20 a 55 s; quien la tiene al explotar resta el valor de la dificultad.
+- Telepatía: una pareja por equipo escribe 3 palabras; 1 punto por coincidencia, sin contar tildes ni plural.
+- 100 personas dijeron: tablero tapado, el host toca lo que digan; a los 3 fallos el equipo siguiente roba con un intento; gana 1 punto por respuesta destapada.
+- `vista()` tapa votos, mentira, palabras, tablero y mecha hasta revelar.
+
 ## Aprobación del host
 - Sorpresas, misiones, carta por 2 aciertos y carta por múltiplo de 5 no se aplican solas: quedan en `S.props` y solo las ve el host. Las aprueba eligiendo a quién, las cambia por otra o las descarta. Hasta entonces no salen en TV ni celulares.
 
