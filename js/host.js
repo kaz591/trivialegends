@@ -1,0 +1,237 @@
+import * as E from './engine.js';
+import { DEFAULT_CARDS, ACTIONS, TYPES, normalizeDeck, normalizeCard, cardHash, durText } from './cards.js';
+import * as AI from './ai.js';
+import { BANK } from './bank.js';
+import { openRoom, roomCode, cleanCode } from './net.js';
+import { $, esc, nl, put, toast, bind, modal, closeModal, modalId, qr, link, crest, cardFace, effChip, effSentence, STATUS, ic, d20, runDice, landed, now } from './ui.js';
+
+const KEY = 'tol_game_v10', store = AI.store;
+let S, net, status = 'connecting', online = new Set(), deck = normalizeDeck(store.json('dnd_cards', null));
+const ui = { tab: 'q', dock: store.get('tol_dock', '1') === '1', w: +store.get('tol_dockw', 340), type: 'random', cat: '', busy: false, read: 0, peek: false, dockTab: 'inv', set: 'ia' };
+const C = () => ({ deck, now: Date.now(), toast });
+const T = t => t.id ? `data-id="${t.id}" data-ti="${t.ti}"` : `data-ti="${t.ti}"`;
+const tgt = d => d.id ? { ti: +d.ti, id: d.id } : { ti: +d.ti };
+const css = t => `style="--c:${esc(t.color)}"`;
+
+// Única vía de cambio: motor, guardar, publicar, pintar todo. Inventario no puede quedar viejo.
+function go(t, a = {}, from = null) {
+  const phase = S.qPhase, qid = E.curQ(S)?.id;
+  if (!E.dispatch(S, { ...a, t }, C(), from)) return false;
+  if (S.qPhase !== phase || E.curQ(S)?.id !== qid) ui.peek = false;
+  sync(); return true;
+}
+function sync() { store.set(KEY, JSON.stringify(S)); net.publish(E.publicView(S)); render(); }
+
+export function start() {
+  document.addEventListener('pointerdown', grip); bind(acts);
+  try { S = JSON.parse(store.get(KEY)); if (S?.v !== 10) S = null; } catch { S = null; }
+  if (!S) S = E.newState(roomCode());
+  ui.read = S.log?.length || 0;
+  net = openRoom(S.room, { role: 'host', dev: 'host', onAction: (a, from) => { if (go(a.t, a, from) && a.t === 'buzz') beep(); }, onStatus: s => { status = s; render(); }, onPresence: p => { online = p; render(); } });
+  navigator.locks?.request('tol-host', { ifAvailable: true }, l => l ? new Promise(() => {}) : toast('Ya tienes otra pestaña del host abierta. Usa solo una.', true));
+  setInterval(() => { if (S.effects?.some(e => e.unit === 'minutos' && !e.pending && e.until <= Date.now())) go('tick'); }, 1000);
+  sync();
+}
+let audio; function beep() { try { audio ||= new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(.25, audio.currentTime); g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .5); o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + .5); } catch { /* sin audio */ } }
+
+// ---------- pintado ----------
+function render() {
+  const shell = S.phase === 'play' ? 'play' : S.phase; const app = $('#app');
+  if (app.dataset.shell !== shell) { app.dataset.shell = shell; app._h = null; app.innerHTML = shell === 'play' ? `<header class="top" id="top"></header><div class="board" id="board"><aside class="col" id="side"></aside><main class="col" id="main"></main><aside class="col" id="dock"></aside></div><nav class="tabs" id="tabs"></nav>` : `<header class="top" id="top"></header><main id="page"></main>`; }
+  put('#top', topBar());
+  if (shell === 'play') {
+    const b = $('#board'); b.dataset.tab = ui.tab; b.classList.toggle('nodock', !ui.dock); b.style.setProperty('--dock', ui.w + 'px');
+    put('#side', side()); put('#main', main()); put('#dock', dock());
+    put('#tabs', [['q', 'question', 'Pregunta'], ['teams', 'users', 'Equipos'], ['cards', 'bag', 'Cartas']].map(([k, i, n]) => `<button data-act="tab" data-k="${k}" aria-current="${ui.tab === k}">${ic(i, 24)}${n}</button>`).join(''));
+  } else put('#page', { setup, lobby, end: podium }[shell]());
+  autoModal(); runDice(id => { if (S.dice?.id === id) go('diceApply', { id }); });
+}
+const teamBtn = () => { const [t, i] = STATUS[status]; return `<button class="btn quiet st ${status === 'online' ? '' : status === 'connecting' ? 'connecting' : 'off'}" data-act="conn">${ic(i, 18)}<span>${t}</span></button>`; };
+function topBar() {
+  const n = (S.log?.length || 0) - ui.read, P = S.phase === 'play';
+  return `<span class="logo">Trivia of Legends</span><span class="grow"></span>${teamBtn()}
+  ${S.phase !== 'setup' ? `<button class="btn" data-act="invite">${ic('qr')}<span class="lbl">Invitar</span> ${esc(S.room)}</button><button class="btn" data-act="tv" aria-label="Abrir pantalla de TV">${ic('tv')}<span class="lbl">TV</span></button>` : ''}
+  ${P ? `<button class="btn dot" data-act="log" aria-label="Registro, ${Math.max(0, n)} sin leer">${ic('bell')}${n > 0 ? `<i>${n > 99 ? '99' : n}</i>` : ''}</button><button class="btn" data-act="history" aria-label="Historial de preguntas">${ic('history')}</button><button class="btn" data-act="dock" aria-pressed="${ui.dock}" aria-label="Mostrar u ocultar cartas">${ic('bag')}</button>` : ''}
+  <button class="btn" data-act="settings" aria-label="Ajustes">${ic('gear')}</button>`;
+}
+const warnNet = () => status === 'denied' ? `<div class="warn"><b>Firebase bloquea la sala. Celulares y TV en otro equipo no conectan.</b><span>Sus reglas de prueba vencieron. Se arregla una vez.</span><button class="btn" data-act="conn">Ver cómo abrirlo</button></div>` : '';
+function setup() {
+  return `<div class="setup"><div><h1>Arma la mesa</h1><p class="muted">Jugadores ponen su nombre desde el celular. Aquí solo equipos.</p></div>${warnNet()}
+  <div class="cfg">${stepper('Equipos', 'nt', S.teams.length)}${stepper('Jugadores por equipo', 'np', S.perTeam)}<div class="stack"><b>Dificultad y puntos</b>${diff()}</div></div>
+  <div class="teams">${S.teams.map((t, i) => `<div class="banner" ${css(t)}><label>${crest(t)}<span>Nombre</span><input data-input="tname" data-i="${i}" data-k="tn${i}" value="${esc(t.name)}" maxlength="22"></label><div class="sw" role="group" aria-label="Color">${E.COLORS.map((c, j) => `<button style="--c:${c}" data-act="tcolor" data-i="${i}" data-c="${c}" aria-pressed="${c === t.color}" aria-label="Color ${j + 1}"></button>`).join('')}</div></div>`).join('')}</div>
+  <button class="btn pri big" data-act="lobby">${ic('door')}Abrir la sala</button></div>`;
+}
+const stepper = (n, k, v) => `<div class="stack"><b>${n}</b><div class="step"><button class="btn icon" data-act="step" data-f="${k}" data-n="-1" aria-label="Menos ${n}">${ic('minus')}</button><b>${v}</b><button class="btn icon" data-act="step" data-f="${k}" data-n="1" aria-label="Más ${n}">${ic('plus')}</button></div></div>`;
+const diff = () => `<div class="seg">${[[1, 'Fácil'], [2, 'Media'], [3, 'Difícil']].map(([n, t]) => `<button data-act="diff" data-n="${n}" aria-pressed="${S.diff === n}">${t} ${n}</button>`).join('')}</div>`;
+const inviteBox = () => `<div class="stack inv">${qr(link('player', S.room))}<div class="row"><span class="code">${esc(S.room)}</span><span class="grow"></span><button class="btn" data-act="copy" data-m="player">${ic('copy')}Copiar enlace</button></div><p class="muted">Escanea con la cámara del celular. Entra directo a esta sala.</p></div>`;
+function lobby() {
+  const n = S.players.filter(p => p.dev).length;
+  return `<div class="lobby"><div>${inviteBox()}</div><div class="stack"><h1>${n ? `${n} en la mesa` : 'Esperando jugadores'}</h1>${warnNet()}<div class="teams">${S.teams.map((t, ti) => `<div class="stack"><div class="banner" ${css(t)}><span class="nm">${crest(t)}${esc(t.name)}</span></div>${S.players.filter(p => p.ti === ti).map(p => who(p, t)).join('')}</div>`).join('')}</div>
+  <div class="row"><button class="btn pri big" data-act="start">${ic('swords')}Empezar partida</button><button class="btn quiet" data-act="newgame">Cambiar equipos</button></div><p class="muted">Pueden entrar también con la partida en marcha.</p></div></div>`;
+}
+const who = (p, t) => `<div class="row" ${css(t)}><span class="led ${online.has(p.dev) ? 'on' : ''}" title="${online.has(p.dev) ? 'Conectado' : p.dev ? 'Desconectado' : 'Libre'}"></span><b class="grow">${esc(p.name)}</b><span class="muted">${p.dev ? '' : 'libre'}</span><button class="btn quiet icon" data-act="kick" data-id="${p.id}" aria-label="Sacar a ${esc(p.name)}">${ic('x', 18)}</button></div>`;
+function podium() {
+  const r = S.teams.map((t, ti) => ({ t, ti })).sort((a, b) => b.t.score - a.t.score), mvp = [...S.players].sort((a, b) => b.correct - a.correct)[0], tie = r[1] && r[0].t.score === r[1].t.score;
+  return `<div class="podium"><h1>${tie ? 'Empate en la cima' : `Victoria de ${esc(r[0].t.name)}`}</h1>${mvp?.correct ? `<p>Mejor guerrero: <b>${esc(mvp.name)}</b>, ${mvp.correct} aciertos</p>` : ''}<div class="teams">${r.map(({ t }, i) => `<div class="banner ${i ? '' : 'lead'}" ${css(t)}><span class="nm">${crest(t)}${esc(t.name)}</span><span class="pt">${t.score}</span></div>`).join('')}</div><div class="row" style="justify-content:center"><button class="btn pri big" data-act="newgame">Jugar otra</button><button class="btn" data-act="resume">Seguir esta partida</button></div></div>`;
+}
+function side() {
+  const max = Math.max(...S.teams.map(t => t.score));
+  return `<div class="teams">${S.teams.map((t, ti) => `<div class="stack" style="gap:6px"><div class="banner ${t.score && t.score === max ? 'lead' : ''}" ${css(t)}><span class="nm">${crest(t)}${esc(t.name)}</span><span class="pt">${t.score}</span></div><div class="row"><button class="btn grow" data-act="adj" data-ti="${ti}" data-n="-1" aria-label="Quitar 1 punto a ${esc(t.name)}">${ic('minus')}</button><button class="btn grow" data-act="adj" data-ti="${ti}" data-n="1" aria-label="Sumar 1 punto a ${esc(t.name)}">${ic('plus')}</button></div>
+  ${S.players.filter(p => p.ti === ti).map(p => `<div class="row"><span class="led ${online.has(p.dev) ? 'on' : ''}" title="${online.has(p.dev) ? 'Conectado' : 'Sin celular'}"></span><button class="btn quiet grow" style="justify-content:space-between;color:var(--text)" data-act="who" data-id="${p.id}">${esc(p.name)}<span class="muted">${p.correct} ${ic('check', 16)}</span></button></div>`).join('')}</div>`).join('')}</div>
+  <div class="stack inv"><h2>Entrar a la sala</h2>${qr(link('player', S.room))}<span class="code" style="font-size:26px;text-align:center">${esc(S.room)}</span></div>
+  <button class="btn quiet" data-act="finish">Terminar partida</button>`;
+}
+function options(q, showRight) {
+  const L = 'ABCDEF';
+  if (q.left) return `<ul class="opts">${q.left.map((x, i) => `<li><b>${i + 1}</b>${esc(x)}</li><li><b>${L[i]}</b>${esc(q.right[i])}</li>`).join('')}</ul>`;
+  return q.options ? `<ul class="opts ${q.type === 'order' ? 'one' : ''}">${q.options.map((o, i) => `<li class="${q.gone?.includes(i) ? 'gone' : ''} ${showRight && q.answer?.includes?.(i) ? 'right' : ''}"><b>${q.type === 'truefalse' ? 'VF'[i] : L[i]}</b>${esc(o)}</li>`).join('')}</ul>` : '';
+}
+function main() {
+  const q = E.curQ(S), ph = S.qPhase, rest = Math.max(0, S.queue.length - S.qi - 1), rev = ph === 'revealed';
+  let h = warnNet();
+  if (S.draw) h += `<div class="warn" style="background:var(--rail2);border-color:var(--brass)">${cardFace(S.draw)}<b>¿Qué haces con esta carta?</b><div class="row"><button class="btn pri" data-act="play" data-uid="${S.draw.uid}">${ic('swords')}Usarla ya</button><button class="btn" data-act="drop">Descartar</button></div><div class="row"><span>Dar a</span>${everyone('giveDraw')}</div></div>`;
+  if (S.pick) h += pickBox();
+  if (S.ask) h += `<div class="first"><span><strong>${esc(S.ask.who)}</strong><br>elige el tipo de la próxima pregunta</span><select data-change="asktype" aria-label="Tipo" style="width:auto"><option value="">Elegir tipo</option>${Object.entries(E.Q_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><button class="btn quiet" data-act="dismiss">Omitir</button></div>`;
+  if (ph === 'none' || !q) h += `<section class="leaf stack"><h2 class="cat">${S.history.length ? 'Tanda terminada' : 'Primera tanda'}</h2><p>Genera 5 preguntas. La categoría que escribas vale solo para la primera, las otras 4 salen al azar.</p>${genForm()}</section>`;
+  else {
+    h += `<section class="leaf stack"><div class="row"><h2 class="cat grow">${esc(q.cat)}</h2><b>${E.Q_TYPES[q.type]}, ${S.pts?.qi === S.qi ? S.pts.n : S.diff} pt</b></div>`;
+    if (ph === 'category') h += `<p>TV muestra solo la categoría. Tú puedes leer la pregunta antes.</p><div class="row"><button class="btn pri big" data-act="showQ">${ic('eye')}Revelar pregunta</button>${tip(`${esc(q.text)}`, 'Leer antes', 'question')}</div>`;
+    else {
+      h += `<p class="q">${nl(q.type === 'lightning' ? q.list[q.li].p : q.text)}</p>`;
+      if (q.imageUrl) h += `<img class="pic" src="${esc(q.imageUrl)}" alt="Imagen de la pregunta">`; else if (q.type === 'image') h += `<div class="row"><p class="grow">No hallé imagen. Pega una dirección:</p><input data-change="img" data-id="${q.id}" placeholder="https://" aria-label="Dirección de imagen"></div>`;
+      h += options(q, rev);
+      if (['audio', 'song'].includes(q.type)) h += media(q);
+      if (q.type === 'lightning') h += lightning(q);
+      if (S.hint) h += `<div class="hint"><b>Pista. </b>${esc(S.hint)}</div>`;
+      if (rev && !q.answer) h += `<div class="ans">${nl(E.answerText(q))}</div>`;
+      if (rev && q.expl) h += `<p>${esc(q.expl)}</p>`;
+      if (!rev) h += `<div class="row"><button class="btn parch" data-act="hint" ${ui.hinting ? 'disabled' : ''}>${ic('bulb')}${ui.hinting ? 'Buscando' : S.hint ? 'Quitar pista' : 'Pista'}</button>${tip(nl(E.answerText(q)), 'Mostrar respuesta', 'eye', 'reveal')}<button class="btn parch" data-act="peek" aria-pressed="${ui.peek}">${ui.peek ? 'Ocultar' : 'Ver solo yo'}</button><button class="btn parch" data-act="next">${ic('next')}Pasar</button></div>${ui.peek ? `<div class="ans">${nl(E.answerText(q))}</div>` : ''}`;
+      else h += `<div class="row"><button class="btn pri big" data-act="next">${ic('next')}${rest ? `Siguiente, quedan ${rest}` : 'Cerrar tanda'}</button></div>`;
+    }
+    h += '</section>';
+    if (!rev) h += buzzer();
+  }
+  h += `<section class="sec"><h2>Robar carta</h2><div class="row">${Object.entries(TYPES).map(([k, v]) => `<button class="btn t-${k}" style="border-left:6px solid var(--k)" data-act="draw" data-type="${k}">${v}</button>`).join('')}<button class="btn" data-act="diceMenu">${ic('dice')}Lanzar D20</button><button class="btn" data-act="write">${ic('pencil')}Escribir pregunta</button></div></section>`;
+  if (q && ph !== 'none') h += `<details><summary class="btn quiet">${ic('wand')}Generar más preguntas</summary>${genForm()}</details>`;
+  return h;
+}
+const tip = (text, label, icon, act = 'tip') => `<span class="tip"><button class="btn parch" data-act="${act}">${ic(icon)}${label}</button><span role="tooltip">${text}</span></span>`;
+const genForm = () => `<form class="stack" data-submit="gen"><div class="f2"><label>Tipo<select data-change="gtype">${[['random', 'Al azar'], ...Object.entries(E.Q_TYPES)].map(([k, v]) => `<option value="${k}" ${ui.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label>Categoría de la primera<input data-input="gcat" data-k="gcat" list="cats" value="${esc(ui.cat)}" placeholder="Al azar" maxlength="60"></label></div><datalist id="cats">${AI.allCats().map(c => `<option value="${esc(c)}">`).join('')}</datalist>${diff()}<div class="row"><button class="btn pri big" ${ui.busy ? 'disabled' : ''}>${ic('wand')}${ui.busy ? 'Creando preguntas' : AI.hasKey() ? 'Generar 5 con IA' : 'Usar 5 de reserva'}</button>${AI.hasKey() ? '' : '<button type="button" class="btn parch" data-act="settings">Poner clave de Gemini</button>'}</div></form>`;
+function buzzer() {
+  const b = S.buzz, f = b.first; let h = '';
+  if (f) {
+    const t = S.teams[f.ti], p = f.id && E.player(S, f.id);
+    h += `<div class="first" ${css(t)}>${ic('bell', 34)}<div class="grow"><strong>${esc(p?.name || t.name)}</strong><br><span>${p ? esc(t.name) + ', ' : ''}tiene la palabra por ${E.points(S, f.ti, f.id)} pt</span></div><button class="btn ok big" data-act="mark" data-ok="1">${ic('check')}Correcta</button><button class="btn no big" data-act="mark">${ic('x')}Incorrecta</button><button class="btn quiet" data-act="buzzClose">Anular</button></div>`;
+  }
+  return h + `<section class="sec"><h2>Quién participa <span class="row"><button class="btn quiet" data-act="select" data-all="1">Todos</button><button class="btn quiet" data-act="select" data-none="1">Ninguno</button></span></h2>
+  <div class="row">${S.players.map(p => `<button class="pl" ${css(S.teams[p.ti])} data-act="select" data-id="${p.id}" data-k="s${p.id}" aria-pressed="${S.selected.includes(p.id)}">${esc(p.name)}</button>`).join('')}</div>
+  <button class="btn ${b.open || f ? '' : 'pri'} big wide" data-act="${b.open ? 'buzzClose' : 'buzzOpen'}" ${S.selected.length ? '' : 'disabled'}>${ic('bell')}${b.open ? 'Timbre abierto. Tocar para cerrar' : f ? 'Abrir timbre otra vez' : 'Habilitar timbre'}</button>
+  <div class="row"><span class="muted">Sin celular, dar la palabra a</span>${S.teams.map((t, ti) => `<button class="pl" ${css(t)} data-act="word" data-ti="${ti}">${esc(t.name)}</button>`).join('')}</div>${S.failed.length ? `<p class="muted">Ya fallaron: ${S.failed.map(i => esc(S.teams[i].name)).join(', ')}. Los demás pueden robar.</p>` : ''}</section>`;
+}
+function media(q) {
+  const id = AI.ytId(q.url || ''); const s = q.search || `${q.text} sonido`;
+  return `<div class="stack"><div class="row"><a class="btn parch" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(s)}">${ic('search')}Buscar en YouTube</a><input class="grow" style="width:auto" data-change="yt" data-id="${q.id}" value="${esc(q.url || '')}" placeholder="Pega aquí el enlace" aria-label="Enlace de YouTube"></div>${id ? `<iframe width="100%" height="180" src="https://www.youtube-nocookie.com/embed/${id}?start=${AI.ytStart(q.url)}&rel=0" title="Audio de la pregunta" allow="autoplay; encrypted-media" style="border:0"></iframe>` : ''}</div>`;
+}
+const lightning = q => `<div class="stack">${S.timer ? `<div class="count" style="font-size:56px;color:var(--ink)" data-count="${S.timer.until}"></div>` : ''}<div class="ans">${esc(q.list[q.li].r)}</div><div class="row">${S.timer ? `<button class="btn parch" data-act="timer" data-stop="1">Parar reloj</button>` : `<button class="btn pri" data-act="timer" data-s="60">${ic('timer')}Iniciar ${60 + S.bonusTime} segundos</button>`}${S.teams.map((t, ti) => `<button class="btn" style="background:${t.color};color:#1c120a" data-act="light" data-ti="${ti}">+1 ${esc(t.name)}</button>`).join('')}<button class="btn parch" data-act="light">Nadie, siguiente</button></div></div>`;
+const everyone = (act, extra = '', kinds = ['team', 'player'], skip) => S.teams.map((t, ti) => (kinds.includes('team') && skip !== ti ? `<button class="pl" ${css(t)} aria-pressed="true" data-act="${act}" ${extra} data-ti="${ti}">${crest(t, 18)}${esc(t.name)}</button>` : '') + (kinds.includes('player') ? S.players.filter(p => p.ti === ti).map(p => `<button class="pl" ${css(t)} data-act="${act}" ${extra} data-ti="${ti}" data-id="${p.id}">${esc(p.name)}</button>`).join('') : '')).join('');
+function pickBox() { const f = E.findCard(S, S.pick.uid); if (!f) return ''; const p = S.pick.id && E.player(S, S.pick.id); return `<div class="warn"><b>${esc(f.card.icon)} ${esc(f.card.name)}: elige a quién le cae</b>${p ? `<span>${esc(p.name)} también elige en su celular. El primero decide.</span>` : ''}<div class="row">${everyone('target', `data-uid="${S.pick.uid}"`, E.targetKinds(f.card))}</div><button class="btn quiet" data-act="cancelPick">Cancelar</button></div>`; }
+function dock() {
+  const mini = c => `<button class="mini t-${c.type}" data-act="card" data-uid="${c.uid}" data-k="c${c.uid}"><span aria-hidden="true">${esc(c.icon)}</span>${esc(c.name)}</button>`;
+  const fx = S.effects;
+  return `<button id="grip" data-grip aria-label="Cambiar ancho. Usa flechas" title="Arrastra para cambiar ancho"></button>
+  <section class="sec"><h2>Efectos activos</h2>${fx.length ? fx.map(e => `<div>${effSentence(S, e)}</div>${effChip(S, e)}`).join('') : '<p class="muted">Nadie bajo maldición ni bendición.</p>'}</section>
+  <section class="sec"><h2>Cartas en mano</h2>${S.teams.map((t, ti) => `<div class="own" ${css(t)}><h3>${crest(t, 20)}<span class="grow">${esc(t.name)}</span><button class="btn quiet icon" data-act="give" data-ti="${ti}" aria-label="Dar carta a ${esc(t.name)}">${ic('plus')}</button></h3>${t.hand.map(mini).join('')}${S.players.filter(p => p.ti === ti).map(p => `<div class="who"><span>${esc(p.name)}</span><button class="btn quiet icon" data-act="give" data-ti="${ti}" data-id="${p.id}" aria-label="Dar carta a ${esc(p.name)}">${ic('plus')}</button></div>${p.hand.map(mini).join('')}`).join('')}</div>`).join('')}</section>`;
+}
+function diceModal() {
+  const d = S.dice, w = d.who.host ? null : d.who;
+  return `<header><h2>${esc(d.label)}</h2></header>${d20(d)}<p class="dice-msg ${landed(d.id) ? 'on' : ''}">${esc(d.msg || '')}</p>${d.result == null ? `<button class="btn pri big" data-act="roll" data-id="${d.id}">${ic('dice')}Lanzar</button>${w ? `<p class="muted">${esc(E.targetName(S, w))} puede lanzarlo desde su celular.</p>` : ''}<button class="btn quiet" data-act="diceClose">Cancelar</button>` : `<button class="btn pri" data-act="diceClose" ${d.done ? '' : 'disabled'}>${S.diceQ.length ? 'Siguiente dado' : 'Cerrar'}</button>`}`;
+}
+let diceShown = false;
+function autoModal() {
+  if (S.dice) { diceShown = true; modal(diceModal(), { soft: false, id: 'dice' }); } else if (diceShown) { diceShown = false; closeModal(); }
+  const id = modalId(); if (id === 'log') openLog(); else if (id?.startsWith('p:')) openWho(id.slice(2)); else if (id?.startsWith('c:') && !E.findCard(S, id.slice(2))) closeModal(); else if (id === 'conn') openConn();
+}
+// ---------- ventanas ----------
+const head = t => `<header><h2>${t}</h2><button class="btn quiet icon" data-act="close" aria-label="Cerrar">${ic('x')}</button></header>`;
+function openLog() { ui.read = S.log.length; modal(`${head('Registro de la partida')}<ul class="log">${S.log.map(l => `<li>${ic(l.icon, 18)}<span>${esc(l.text)}</span><time>${new Date(l.ts).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}</time></li>`).join('') || '<li>Aún no pasa nada.</li>'}</ul>`, { cls: 'md', id: 'log' }); put('#top', topBar()); }
+function openWho(id) { const p = E.player(S, id); if (!p) return closeModal(); const fx = [...E.effectsOn(S, { ti: p.ti, id }), ...E.effectsOn(S, { ti: p.ti })]; modal(`${head(esc(p.name))}<p>${esc(S.teams[p.ti].name)}. ${p.correct} aciertos. ${online.has(p.dev) ? 'Celular conectado.' : p.dev ? 'Celular desconectado.' : 'Sin celular.'}</p><div class="row">${fx.map(e => effChip(S, e)).join('') || '<span class="muted">Sin efectos activos.</span>'}</div><form class="row" data-submit="rename" data-id="${id}"><input class="grow" style="width:auto" name="n" value="${esc(p.name)}" maxlength="20" aria-label="Nombre"><button class="btn">Cambiar nombre</button></form><div class="row"><button class="btn" data-act="give" data-ti="${p.ti}" data-id="${id}">${ic('plus')}Dar carta</button><button class="btn" data-act="diceFor" data-ti="${p.ti}" data-id="${id}">${ic('dice')}Darle el dado</button><button class="btn no" data-act="kick" data-id="${id}">${ic('door')}Sacar de la partida</button></div>`, { id: 'p:' + id }); }
+const RULES = () => fetch('database.rules.json').then(r => r.text());
+let rules = '';
+function openConn() {
+  const ok = status === 'online';
+  modal(`${head('Conexión')}<p class="st ${ok ? '' : 'off'}">${ic(STATUS[status][1])}${STATUS[status][0]}</p>${status === 'denied' ? `<div class="warn"><b>Abre la base de datos una sola vez</b><ol><li>Entra a <a href="https://console.firebase.google.com/project/trivia-3b9fd/database/trivia-3b9fd-default-rtdb/rules" target="_blank" rel="noopener">reglas de Firebase</a> con tu cuenta de Google.</li><li>Borra todo y pega estas reglas.</li><li>Pulsa Publicar. Esta pantalla cambia sola a En línea.</li></ol><button class="btn pri" data-act="copyRules">${ic('copy')}Copiar reglas</button><pre>${esc(rules)}</pre></div><p>Mientras tanto, la TV funciona si la abres en este mismo navegador.</p>` : ok ? `<p>Host, TV y celulares hablan por Firebase, proyecto trivia-3b9fd, sala ${esc(S.room)}.</p>` : '<p>Revisa tu internet. Reconecta solo, sin perder la partida.</p>'}`, { cls: 'md', id: 'conn' });
+  if (!rules) RULES().then(t => { rules = t; if (modalId() === 'conn') openConn(); });
+}
+function openSettings() {
+  const t = ui.set, tabs = [['ia', 'IA'], ['bad', 'Maldiciones'], ['good', 'Bendiciones'], ['player', 'Guerrero'], ['dice', 'Dado'], ['cats', 'Categorías']];
+  let b;
+  if (t === 'ia') { const n = AI.pendingCards(deck).length; b = `<label>Clave de Gemini<small>Se guarda solo en este navegador. Consíguela en aistudio.google.com</small><input type="password" autocomplete="off" data-change="key" value="${esc(store.get('gemini_api_key', ''))}"></label><div class="row"><button class="btn" data-act="testKey">Probar clave</button><span id="keymsg" role="status"></span></div><p>Modelo en uso: ${esc(store.get('gemini_model', 'automático'))}</p><hr style="border-color:var(--line)"><p>${n ? `${n} cartas tuyas aún sin efecto automático.` : 'Todas las cartas ya saben qué hacer.'} La IA lee cada carta una sola vez.</p>${n ? '<button class="btn" data-act="interpret">Enseñar cartas al juego</button>' : ''}`; }
+  else if (t === 'cats') b = `<form class="row" data-submit="addCat"><input class="grow" style="width:auto" name="c" placeholder="Nueva categoría" maxlength="40" aria-label="Nueva categoría"><button class="btn pri">Agregar</button></form><div class="row">${store.json('trivia_custom_categories', []).map((c, i) => `<button class="chip good" data-act="delCat" data-i="${i}" aria-label="Quitar ${esc(c)}">${esc(c)} ${ic('x', 16)}</button>`).join('') || '<span class="muted">Sin categorías propias.</span>'}</div>`;
+  else b = `<div class="deck">${deck[t].map((c, i) => `<details ${ui.openCard === t + i ? 'open' : ''}><summary><span aria-hidden="true">${esc(c.icon)}</span><span class="grow">${esc(c.name)}</span><span class="muted">${durText(c.dur)}</span></summary>${cardForm(t, i, c)}</details>`).join('')}</div><div class="row"><button class="btn pri" data-act="addCard">${ic('plus')}Agregar carta</button><button class="btn quiet" data-act="resetDeck">Restaurar estas cartas</button></div>`;
+  modal(`${head('Ajustes')}<div class="tabbar">${tabs.map(([k, v]) => `<button class="btn ${t === k ? 'pri' : 'quiet'}" data-act="setTab" data-to="${k}">${v}</button>`).join('')}</div>${b}`, { cls: 'xl', id: 'set' });
+}
+const sel = (f, o, v, a) => `<select data-change="cf" data-f="${f}" ${a}>${o.map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+const cardForm = (t, i, c) => { const a = `data-t="${t}" data-i="${i}"`; return `<div class="f2"><label>Icono<input data-change="cf" data-f="icon" ${a} value="${esc(c.icon)}" maxlength="4"></label><label>Nombre<input data-change="cf" data-f="name" ${a} value="${esc(c.name)}" maxlength="40"></label></div><label>Qué dice<textarea data-change="cf" data-f="effect" ${a} maxlength="240">${esc(c.effect)}</textarea></label><div class="f2"><label>Qué ejecuta${sel('action', [['', 'Que la IA decida'], ...Object.entries(ACTIONS)], c.action || '', a)}</label><label>Cae sobre${sel('target', [['self', 'Quien la usa'], ['team', 'Un equipo'], ['player', 'Un jugador'], ['any', 'Equipo o jugador']], c.target, a)}</label><label>Dura${sel('unit', [['preguntas', 'Preguntas'], ['minutos', 'Minutos'], ['uso', 'Un uso']], c.dur.unit, a)}</label><label>Cantidad${sel('n', [['d20', 'La decide el D20'], ...[1, 2, 3, 4, 5, 10].map(n => [String(n), n])], String(c.dur.n), a)}</label>${['points', 'stealpoints', 'time'].includes(c.action) ? `<label>Valor<input type="number" data-change="cf" data-f="val" ${a} value="${c.val}"></label>` : ''}</div><button class="btn quiet" data-act="delCard" ${a}>${ic('trash')}Borrar carta</button>`; };
+const saveDeck = () => store.set('dnd_cards', JSON.stringify(deck));
+
+async function gen(opts) {
+  if (ui.busy) return; ui.busy = true; render();
+  try {
+    let list;
+    if (AI.hasKey()) list = await AI.generate({ ...opts, diff: S.diff });
+    else { let used = store.json('tol_bank', []); let pool = BANK.filter(q => !used.includes(q.pregunta) && (opts.type === 'random' || q.tipo === opts.type)); if (pool.length < (opts.n || 5)) { used = []; pool = BANK.filter(q => opts.type === 'random' || q.tipo === opts.type); } if (!pool.length) pool = BANK; const c = opts.cat?.trim().toLowerCase(); const first = c && pool.find(q => q.categoria.toLowerCase() === c); const pick = E.shuffle(pool.filter(q => q !== first)).slice(0, (opts.n || 5) - (first ? 1 : 0)); if (first) pick.unshift(first); if (c && !first) toast('Reserva sin esa categoría. Con clave de Gemini sí se puede.', true); store.set('tol_bank', JSON.stringify([...used, ...pick.map(q => q.pregunta)])); list = pick.map(E.normalizeQuestion).filter(Boolean); }
+    ui.busy = false;
+    if (opts.insert) go('insert', { q: list[0] }); else { ui.cat = ''; go('queue', { list }); }
+    for (const q of list) if (q.type === 'image' && !q.imageUrl) AI.findImage(q.search || q.text).then(url => url && go('image', { qid: q.id, url }));
+  } catch (e) { toast(e.message, true); } finally { ui.busy = false; render(); }
+}
+function grip(e) {
+  if (!e.target.closest('[data-grip]')) return; e.preventDefault();
+  const mv = v => { ui.w = Math.round(Math.min(620, Math.max(260, innerWidth - v.clientX))); $('#board').style.setProperty('--dock', ui.w + 'px'); }, up = () => { removeEventListener('pointermove', mv); store.set('tol_dockw', ui.w); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up, { once: true });
+}
+document.addEventListener('keydown', e => { if (e.target.matches?.('[data-grip]') && /Arrow(Left|Right)/.test(e.key)) { ui.w = Math.min(620, Math.max(260, ui.w + (e.key === 'ArrowLeft' ? 20 : -20))); store.set('tol_dockw', ui.w); render(); } });
+const copy = (t, m) => navigator.clipboard.writeText(t).then(() => toast(m), () => toast('El navegador no dejó copiar', true));
+
+const acts = {
+  close: closeModal, conn: openConn, settings: openSettings,
+  step(d) { if (d.f === 'nt') { const n = Math.min(4, Math.max(2, S.teams.length + +d.n)); while (S.teams.length < n) S.teams.push({ ...E.TEAM_DEFS[S.teams.length] }); S.teams.length = n; } else S.perTeam = Math.min(6, Math.max(1, S.perTeam + +d.n)); sync(); },
+  diff(d) { S.phase === 'setup' ? (S.diff = +d.n, sync()) : go('setDiff', { n: d.n }); },
+  tname(d, el) { S.teams[d.i].name = el.value; store.set(KEY, JSON.stringify(S)); }, tcolor(d) { S.teams[d.i].color = d.c; sync(); },
+  lobby() { S.teams.forEach((t, i) => { t.name = t.name.trim() || E.TEAM_DEFS[i].name; }); E.newGame(S); ui.read = 0; net.wipe(); sync(); },
+  start() { go('start'); }, resume() { S.phase = 'play'; sync(); },
+  newgame() { if (S.phase === 'lobby' && !S.players.some(p => p.dev) || confirm('Empieza mesa nueva. Salen todos los jugadores y se borran puntos. ¿Seguir?')) { S.phase = 'setup'; S.gameId = E.uid(); sync(); } },
+  finish() { if (confirm('¿Terminar partida y mostrar ganador?')) go('end'); },
+  invite() { modal(`${head('Entrar a la sala')}${inviteBox()}<div class="row"><button class="btn grow" data-act="copy" data-m="tv">${ic('tv')}Copiar enlace de TV</button></div>`, { id: 'inv' }); },
+  copy(d) { copy(link(d.m, S.room), d.m === 'tv' ? 'Enlace de TV copiado' : 'Enlace de jugadores copiado'); },
+  copyRules() { copy(rules, 'Reglas copiadas'); }, tv() { window.open(link('tv', S.room), 'tol-tv'); },
+  tab(d) { ui.tab = d.k; render(); scrollTo(0, 0); }, dock() { if (innerWidth <= 1080) ui.tab = 'cards'; else ui.dock = !ui.dock; store.set('tol_dock', ui.dock ? '1' : '0'); render(); },
+  log: openLog, history() { modal(`${head('Preguntas jugadas')}<ul class="log">${S.history.map(h => `<li>${ic(h.ok ? 'check' : 'x', 18)}<span><b>${esc(h.text)}</b><br>${nl(h.answer)}<br><span class="muted">${esc(h.who || S.teams[h.ti].name)}${h.ok ? `, +${h.pts}` : ', falló'}</span></span></li>`).join('') || '<li>Aún no hay preguntas jugadas.</li>'}</ul>`, { cls: 'md' }); },
+  gtype(d, el) { ui.type = el.value; }, gcat(d, el) { ui.cat = el.value; }, gen() { gen({ type: ui.type, cat: ui.cat }); },
+  asktype(d, el) { if (el.value) gen({ type: el.value, n: 1, insert: true }); }, dismiss() { go('dismissAsk'); },
+  showQ() { go('showQ'); }, reveal() { go('reveal'); }, next() { go('next'); }, peek() { ui.peek = !ui.peek; render(); }, tip(d, el) { el.parentElement.classList.toggle('on'); },
+  async hint() { if (S.hint) return go('hideHint'); const q = E.curQ(S); if (q.hint || !AI.hasKey()) { go('hint'); if (!S.hint) toast('Esta pregunta no trae pista. Pon clave de Gemini para crearla.', true); return; } ui.hinting = true; render(); try { const text = await AI.makeHint(q, E.answerText(q)); if (E.curQ(S) === q) go('hint', { text }); } catch (e) { toast(e.message, true); } ui.hinting = false; render(); },
+  img(d, el) { go('image', { qid: d.id, url: el.value.trim() }); }, yt(d, el) { const q = S.queue.find(x => x.id === d.id); if (!AI.ytId(el.value)) return toast('Ese enlace no es de YouTube', true); q.url = el.value.trim(); sync(); },
+  timer(d) { go('timer', { s: d.s, stop: d.stop }); }, light(d) { go('lightNext', { ti: d.ti }); },
+  select(d) { go('select', { ...d }); }, buzzOpen() { go('buzzOpen'); }, buzzClose() { go('buzzClose'); }, word(d) { go('word', { ti: d.ti }); }, mark(d) { go('mark', { ok: !!d.ok }); },
+  adj(d) { go('adjust', { ti: d.ti, n: d.n }); }, who(d) { openWho(d.id); }, rename(d, f) { go('rename', { id: d.id, name: f.n.value.trim() }); },
+  kick(d) { const p = E.player(S, d.id); if (!p.dev || confirm(`¿Sacar a ${p.name}? Pierde sus cartas.`)) go('kick', { id: d.id }); },
+  draw(d) { go('drawCard', { type: d.type }); if (!S.draw) toast('No hay cartas de ese tipo', true); $('#main').scrollTo?.(0, 0); }, drop() { go('dropDraw'); go('cancelPick'); }, giveDraw(d) { go('giveDraw', { target: tgt(d) }); go('cancelPick'); },
+  play(d) { closeModal(); go('play', { uid: d.uid }); if (S.pick) { ui.tab = 'q'; render(); $('#main').scrollTo?.(0, 0); } }, target(d) { go('play', { uid: d.uid, target: tgt(d) }); }, cancelPick() { go('cancelPick'); },
+  card(d) { const f = E.findCard(S, d.uid); if (f) modal(`${head(`Carta de ${esc(E.targetName(S, f.owner))}`)}${cardFace(f.card)}<div class="row"><button class="btn pri grow" data-act="play" data-uid="${d.uid}">${ic('swords')}Usar carta</button><button class="btn" data-act="discard" data-uid="${d.uid}">${ic('trash')}Descartar</button></div>`, { id: 'c:' + d.uid }); },
+  discard(d) { go('discard', { uid: d.uid }); },
+  give(d) { modal(`${head(`Dar carta a ${esc(E.targetName(S, tgt(d)))}`)}<div class="row">${Object.entries(TYPES).map(([k, v]) => `<button class="btn t-${k}" style="border-left:6px solid var(--k)" data-act="giveRnd" data-t="${k}" ${T(tgt(d))}>${v} al azar</button>`).join('')}</div><div class="deck">${Object.keys(TYPES).flatMap(t => deck[t].map((c, i) => `<button class="mini t-${t}" data-act="giveOne" data-t="${t}" data-i="${i}" ${T(tgt(d))}><span aria-hidden="true">${esc(c.icon)}</span>${esc(c.name)}</button>`)).join('')}</div>`, { id: 'give' }); },
+  giveOne(d) { go('giveCard', { card: normalizeCard(deck[d.t][d.i], d.t), target: tgt(d) }); toast(`${deck[d.t][d.i].name} para ${E.targetName(S, tgt(d))}`); closeModal(); }, giveRnd(d) { if (deck[d.t].length) acts.giveOne({ ...d, i: Math.floor(Math.random() * deck[d.t].length) }); },
+  effect(d) { const e = S.effects.find(x => x.id === d.id); if (e) modal(`${head(`${esc(e.icon)} ${esc(e.name)}`)}<p>${esc(e.text)}</p><p>${effSentence(S, e)}. Por ${esc(e.by)}.</p><form class="f2" data-submit="setEff" data-id="${e.id}"><label>Cantidad<input type="number" name="n" min="1" max="60" value="${e.unit === 'preguntas' ? e.left || 1 : 3}"></label><label>Unidad<select name="u"><option value="preguntas">Preguntas</option><option value="minutos" ${e.unit === 'minutos' ? 'selected' : ''}>Minutos</option></select></label><button class="btn" style="align-self:end">Cambiar duración</button></form><button class="btn no" data-act="delEff" data-id="${e.id}">Quitar efecto</button>`); },
+  setEff(d, f) { go('setEffect', { id: d.id, n: Math.max(1, +f.n.value || 1), unit: f.u.value }); closeModal(); }, delEff(d) { go('removeEffect', { id: d.id }); closeModal(); },
+  diceMenu() { modal(`${head('¿Quién lanza el D20?')}<p>Dado sale en la TV. 15 o más: bendición. 10 a 14: carta de dado. Menos: maldición.</p><div class="row"><button class="btn pri" data-act="diceFor" data-host="1">Lo lanzo yo</button>${everyone('diceFor')}</div>`); }, diceFor(d) { closeModal(); go('dice', { who: d.host ? null : tgt(d) }); }, roll(d) { go('diceRoll', { id: d.id }); }, diceClose() { go('diceClose'); },
+  setTab(d) { ui.set = d.to; ui.openCard = null; openSettings(); }, key(d, el) { store.set('gemini_api_key', el.value.trim()); render(); },
+  async testKey() { put('#keymsg', 'Probando'); try { put('#keymsg', `Clave sirve. ${(await AI.listModels()).length} modelos disponibles.`); } catch (e) { put('#keymsg', esc(e.message)); } },
+  async interpret(d, el) { if (!AI.hasKey()) return toast('Falta clave de Gemini', true); el.disabled = true; el.textContent = 'Leyendo cartas'; try { await AI.interpretCards(deck); saveDeck(); toast('Cartas listas'); } catch (e) { toast(e.message, true); } openSettings(); },
+  cf(d, el) { const c = deck[d.t][d.i]; const v = el.value; if (d.f === 'unit') c.dur.unit = v; else if (d.f === 'n') c.dur.n = v === 'd20' ? v : +v; else if (d.f === 'val') c.val = +v; else c[d.f] = v || (d.f === 'action' ? undefined : v); if (d.f === 'action' && v) c.actionFor = cardHash(c); if (c.action === 'restrict' && c.target === 'self') c.target = 'any'; ui.openCard = d.t + d.i; saveDeck(); if (d.f === 'action') openSettings(); },
+  addCard() { const t = ui.set; deck[t].push(normalizeCard({ id: E.uid(), icon: '🃏', name: 'Carta nueva', effect: '', dur: { n: 1, unit: 'preguntas' } }, t)); ui.openCard = t + (deck[t].length - 1); saveDeck(); openSettings(); }, delCard(d) { if (confirm(`¿Borrar ${deck[d.t][d.i].name}?`)) { deck[d.t].splice(d.i, 1); ui.openCard = null; saveDeck(); openSettings(); } },
+  resetDeck() { if (confirm('¿Restaurar estas cartas a las originales? Se pierden tus cambios en esta pestaña.')) { deck[ui.set] = DEFAULT_CARDS[ui.set].map(c => normalizeCard(c, ui.set)); saveDeck(); openSettings(); } },
+  addCat(d, f) { const c = f.c.value.trim(); if (c) { store.set('trivia_custom_categories', JSON.stringify([...new Set([...store.json('trivia_custom_categories', []), c])])); openSettings(); } }, delCat(d) { const l = store.json('trivia_custom_categories', []); l.splice(d.i, 1); store.set('trivia_custom_categories', JSON.stringify(l)); openSettings(); },
+  write() { modal(`${head('Escribir pregunta')}<form class="stack" data-submit="wsave"><div class="f2"><label>Tipo<select name="t"><option value="multiple">Selección múltiple</option><option value="truefalse">Verdadero o falso</option><option value="order">Ordenar</option><option value="open">Abierta</option><option value="audio">Sonido</option><option value="mime">Mímica</option></select></label><label>Categoría<input name="c" required maxlength="60"></label></div><label>Pregunta<textarea name="p" required></textarea></label><label>Respuesta<small>Múltiple: una opción por línea, la primera es la correcta. Ordenar: una por línea, en orden correcto. Verdadero o falso: V o F.</small><textarea name="r" required></textarea></label><label>Pista<input name="h"></label><button class="btn pri">Poner como siguiente</button></form>`, { cls: 'md', soft: false }); },
+  wsave(d, f) { const l = f.r.value.split('\n').map(x => x.trim()).filter(Boolean); const q = E.normalizeQuestion({ tipo: f.t.value, categoria: f.c.value, pregunta: f.p.value, pista: f.h.value, opciones: l, correcta: l[0] }); if (!q) return toast('Faltan opciones para ese tipo', true); go('insert', { q }); closeModal(); },
+};

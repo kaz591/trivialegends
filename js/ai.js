@@ -1,0 +1,88 @@
+// Gemini. Clave vive solo en el navegador del host (localStorage).
+import { normalizeQuestion, shuffle } from './engine.js';
+import { ACTIONS, cardHash } from './cards.js';
+const API = 'https://generativelanguage.googleapis.com/v1beta/';
+export const store = { get: (k, d = null) => { try { const v = localStorage.getItem(k); return v ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* lleno o bloqueado */ } }, json(k, d) { try { return JSON.parse(this.get(k)) ?? d; } catch { return d; } } };
+export const hasKey = () => !!store.get('gemini_api_key');
+export const CATS = ['Historia', 'Ciencias', 'Geografía', 'Música', 'Deportes', 'Cine', 'Literatura', 'Arte', 'Tecnología', 'Matemáticas', 'Naturaleza', 'Medicina', 'Astronomía', 'Gastronomía', 'Mitología', 'Videojuegos', 'Anime', 'Series de TV', 'Cultura general'];
+export const allCats = () => [...new Set([...CATS, ...store.json('trivia_custom_categories', [])])];
+
+let known = null;
+export async function listModels() {
+  const r = await fetch(`${API}models?pageSize=200&key=${encodeURIComponent(store.get('gemini_api_key', ''))}`); const d = await r.json();
+  if (!r.ok) throw new Error(errText(r.status, d));
+  known = (d.models || []).filter(m => m.supportedGenerationMethods?.includes('generateContent')).map(m => m.name.replace('models/', '')); return known;
+}
+const errText = (s, d) => s === 400 && /key/i.test(d?.error?.message || '') || s === 401 || s === 403 ? 'Clave de Gemini inválida. Revísala en Ajustes.' : s === 429 ? 'Gemini sin cuota por ahora. Espera un minuto.' : d?.error?.message || `Error ${s} de Gemini`;
+async function candidates() {
+  const base = [store.get('gemini_model'), 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
+  if (!known) try { await listModels(); } catch (e) { if (/inválida/.test(e.message)) throw e; }
+  const flash = (known || []).filter(m => /flash/.test(m) && !/image|tts|audio|live|embed/.test(m)).sort().reverse();
+  return [...new Set([...base, ...flash])].filter(m => m && (!known || known.includes(m))).slice(0, 6);
+}
+// Sin maxOutputTokens bajo: modelos nuevos gastan tokens "pensando" y cortaban la pista a media frase.
+async function ask(prompt) {
+  let last = new Error('Gemini no respondió');
+  for (const m of await candidates()) {
+    try {
+      const r = await fetch(`${API}models/${m}:generateContent?key=${encodeURIComponent(store.get('gemini_api_key', ''))}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout?.(60000),
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 16384, temperature: 0.9 } }) });
+      const d = await r.json(); if (!r.ok) { last = new Error(errText(r.status, d)); if (/inválida/.test(last.message)) throw last; continue; }
+      const t = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+      const out = JSON.parse(t.replace(/^```(?:json)?|```$/g, '').trim()); store.set('gemini_model', m); return out;
+    } catch (e) { last = e; if (/inválida/.test(e.message)) throw e; }
+  }
+  throw last;
+}
+const FORMAT = {
+  multiple: '"opciones":[4 textos],"correcta":"texto exacto de la opción correcta"', multianswer: '"opciones":[4 textos],"correcta":[2 o 3 textos exactos]', truefalse: '"correcta":"V" o "F"',
+  order: '"opciones":[4 o 5 elementos reales YA en el orden correcto]. La pregunta dice qué ordenar y con qué criterio', matching: '"pares":[4 objetos {"izquierda","derecha"} correctos]', open: '"correcta":"respuesta corta"',
+  image: '"opciones":[4 textos],"correcta":"texto exacto","busqueda":"título exacto del artículo de Wikipedia en inglés de lo que se VE (obra, bandera, lugar, animal)". La pregunta no nombra la respuesta', fill: '"correcta":"palabra". La pregunta lleva ____', numeric: '"correcta":"número con unidad"',
+  lightning: '"lista":[10 objetos {"p":"pregunta muy corta","r":"respuesta de 1 a 3 palabras"}]', mime: '"correcta":"lo que se actúa". La pregunta es "Actúa sin hablar"', audio: '"correcta":"qué suena","busqueda":"búsqueda de YouTube para hallar ese sonido"', chain: '"correcta":"3 ejemplos válidos". La pregunta da la palabra inicial y la regla',
+  song: '"correcta":"título de la canción y artista","busqueda":"título artista audio oficial". La pregunta pide seguir cantando cuando la música pare. No escribas letra de la canción',
+};
+const DIFF = { 1: 'fácil, nivel escolar básico', 2: 'media, cultura general amplia', 3: 'difícil, para gente curiosa, sin ser técnica' };
+const RANDOM = ['multiple', 'multiple', 'multianswer', 'truefalse', 'order', 'matching', 'open', 'numeric', 'fill', 'image'];
+// Categoría manual aplica SOLO a la primera. Las demás: categorías distintas al azar.
+export function planBatch({ type = 'random', cat = '', n = 5, rnd = Math.random }) {
+  const types = shuffle(RANDOM, rnd), cats = shuffle(allCats().filter(c => c.toLowerCase() !== cat.trim().toLowerCase()), rnd);
+  return Array.from({ length: n }, (_, i) => ({ tipo: type === 'random' || (cat && i > 0) ? types[i % types.length] : type, categoria: i === 0 && cat.trim() ? cat.trim() : cats[i % cats.length] }));
+}
+export async function generate(opts) {
+  const plan = planBatch(opts), asked = store.json('trivia_asked_questions', []);
+  const out = await ask(`Crea ${plan.length} preguntas de trivia en español neutro. Dificultad ${DIFF[opts.diff] || DIFF[2]}. Datos verificables, una sola respuesta posible.
+Respeta tipo y categoría de cada una, en este orden:
+${plan.map((p, i) => `${i + 1}. tipo "${p.tipo}", categoría "${p.categoria}". Campos: ${FORMAT[p.tipo]}`).join('\n')}
+Toda pregunta lleva además "tipo","categoria","pregunta","explicacion" (1 frase) y "pista": 1 o 2 frases completas que ayudan a deducir. La pista nunca contiene la respuesta, ni palabras de ella, ni sinónimos.
+No repitas: ${asked.slice(-40).join(' | ') || 'nada aún'}
+Responde solo JSON: {"preguntas":[...]}`);
+  const list = (out.preguntas || out || []).map((r, i) => normalizeQuestion({ ...r, tipo: plan[i]?.tipo || r.tipo, categoria: plan[i]?.categoria || r.categoria })).filter(Boolean);
+  if (!list.length) throw new Error('Gemini devolvió preguntas incompletas. Intenta otra vez.');
+  store.set('trivia_asked_questions', JSON.stringify([...asked, ...list.map(q => q.text.slice(0, 70))].slice(-100)));
+  return list;
+}
+export async function makeHint(q, answer) {
+  const d = await ask(`Pregunta de trivia: ${JSON.stringify(q.text)}. Respuesta secreta: ${JSON.stringify(answer)}. Escribe una pista útil de 1 o 2 frases completas, en español. Nunca incluyas la respuesta, partes de ella ni sinónimos. JSON: {"pista":"..."}`);
+  return String(d.pista || '').trim();
+}
+// IA lee solo cartas sin acción. Resultado queda guardado en la carta: no gasta tokens otra vez.
+export const pendingCards = deck => Object.values(deck).flat().filter(c => !c.action || (c.actionFor && c.actionFor !== cardHash(c)));
+export async function interpretCards(deck) {
+  const todo = pendingCards(deck); if (!todo.length) return 0;
+  const d = await ask(`Un juego de trivia por equipos tiene cartas. Asigna a cada carta la acción que el código debe ejecutar.
+Acciones: ${Object.entries(ACTIONS).map(([k, v]) => `${k} = ${v}`).join('; ')}.
+"objetivo": "self", "team" (equipo rival), "player" (jugador rival) o "any". "valor": número para points, stealpoints o time; si no, 0. Si nada encaja usa "manual".
+Cartas: ${JSON.stringify(todo.map((c, i) => ({ i, nombre: c.name, efecto: c.effect })))}
+JSON: {"cartas":[{"i":0,"accion":"","objetivo":"","valor":0}]}`);
+  for (const r of d.cartas || []) { const c = todo[r.i]; if (!c) continue; c.action = ACTIONS[r.accion] ? r.accion : 'manual'; c.target = ['self', 'team', 'player', 'any'].includes(r.objetivo) ? r.objetivo : c.target; if (c.action === 'restrict' && c.target === 'self') c.target = 'any'; c.val = +r.valor || 0; c.actionFor = cardHash(c); }
+  return todo.length;
+}
+export async function findImage(title) {
+  for (const l of ['en', 'es']) try {
+    const u = `https://${l}.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&piprop=thumbnail&pithumbsize=960&generator=search&gsrlimit=3&gsrsearch=${encodeURIComponent(title)}`;
+    const p = Object.values((await (await fetch(u)).json()).query?.pages || {}).sort((a, b) => a.index - b.index).find(x => x.thumbnail); if (p) return p.thumbnail.source;
+  } catch { /* probar siguiente */ }
+  return '';
+}
+export const ytId = u => String(u).match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/)?.[1] || '';
+export const ytStart = u => { const m = String(u).match(/[?&](?:t|start)=(\d+)/); return m ? +m[1] : 0; };

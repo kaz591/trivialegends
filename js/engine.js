@@ -1,0 +1,306 @@
+// Motor puro: sin DOM, sin red. Todo cambio pasa por dispatch(S, acción).
+// Host manda. Celulares piden acciones; host valida, aplica, publica.
+import { normalizeCard, TYPES } from './cards.js';
+
+export const TEAM_DEFS = [
+  { name: 'Los Dragones', color: '#e6b54a', crest: 'dragon' },
+  { name: 'Los Fénix', color: '#ee6b52', crest: 'fenix' },
+  { name: 'Los Grifos', color: '#74b4f2', crest: 'grifo' },
+  { name: 'Los Basiliscos', color: '#bd9bf5', crest: 'basilisco' },
+];
+export const COLORS = ['#e6b54a', '#ee6b52', '#74b4f2', '#bd9bf5', '#a8d15c', '#f291b8', '#5fd0c5', '#e9e2d0'];
+export const Q_TYPES = {
+  multiple: 'Selección múltiple', truefalse: 'Verdadero o falso', order: 'Ordenar', multianswer: 'Varias correctas',
+  matching: 'Emparejar', open: 'Abierta', image: 'Imagen', fill: 'Completar frase', numeric: 'Numérica',
+  lightning: 'Relámpago', mime: 'Mímica', audio: 'Sonido', chain: 'Cadena de palabras', song: 'Completa la canción',
+};
+const HAND_MAX = 10;
+let seq = 0;
+export const uid = () => Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2, 6);
+export const shuffle = (a, rnd = Math.random) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const LET = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+export function newState(room) {
+  return { v: 10, room, gameId: uid(), phase: 'setup', diff: 2, teams: TEAM_DEFS.slice(0, 2).map(t => ({ ...t })), perTeam: 2, players: [] };
+}
+export function newGame(S, now = Date.now()) {
+  const teams = S.teams.map(t => ({ name: t.name, color: t.color, crest: t.crest, score: 0, hand: [] }));
+  const players = [];
+  teams.forEach((t, ti) => { for (let i = 0; i < S.perTeam; i++) players.push({ id: uid(), dev: null, ti, name: `Jugador ${i + 1}`, correct: 0, hand: [] }); });
+  Object.assign(S, { gameId: uid(), phase: 'lobby', teams, players, queue: [], qi: -1, qPhase: 'none', effects: [], selected: players.map(p => p.id),
+    buzz: { open: false, id: null, first: null }, failed: [], pick: null, dice: null, diceQ: [], draw: null, hint: null, notes: [], ask: null,
+    lastScore: null, event: null, timer: null, bonusTime: 0, pts: null, log: [], history: [], startedAt: now });
+  return S;
+}
+
+// ---------- preguntas ----------
+export function normalizeQuestion(r) {
+  const type = Q_TYPES[r.tipo] ? r.tipo : 'open';
+  const q = { id: uid(), type, cat: String(r.categoria || 'Cultura general'), text: String(r.pregunta || '').trim(), expl: String(r.explicacion || ''), hint: String(r.pista || ''),
+    search: r.busqueda || r.imageSearch || '', imageUrl: r.imageUrl || '', gone: [] };
+  const strip = s => String(s).replace(/^\s*(?:[A-F]|\d{1,2})\s*[.:)°-]\s+/i, '').trim();
+  if (['multiple', 'image', 'multianswer'].includes(type)) {
+    const ops = (r.opciones || []).map(strip).filter(Boolean).slice(0, 6);
+    if (ops.length < 2) return null;
+    const raw = Array.isArray(r.correcta) ? r.correcta.map(String) : type === 'multianswer' ? String(r.correcta).split(/[,;/]| y /) : [String(r.correcta)];
+    const ans = raw.map(x => {
+      const t = x.trim(); const m = t.match(/^([A-F])(?:\s*[.:)-].*)?$/i);
+      if (m) return LET.indexOf(m[1].toUpperCase());
+      return ops.findIndex(o => o.toLowerCase() === strip(t).toLowerCase());
+    }).filter(i => i >= 0 && i < ops.length);
+    if (!ans.length) return null;
+    const perm = shuffle(ops.map((_, i) => i));
+    q.options = perm.map(i => ops[i]); q.answer = ans.map(i => perm.indexOf(i)).sort();
+  } else if (type === 'truefalse') {
+    q.options = ['Verdadero', 'Falso']; q.answer = [/^\s*(v|true|sí|si)/i.test(String(r.correcta)) ? 0 : 1];
+  } else if (type === 'order') {
+    const ok = (r.opciones || []).map(strip).filter(Boolean);
+    if (ok.length < 3) return null;
+    q.correct = ok; let s = shuffle(ok); while (s.every((x, i) => x === ok[i])) s = shuffle(ok); q.options = s;
+  } else if (type === 'matching') {
+    const p = (r.pares || []).map(x => [String(x.izquierda ?? x.left ?? ''), String(x.derecha ?? x.right ?? '')]).filter(x => x[0] && x[1]);
+    if (p.length < 2) return null;
+    q.pairs = p; q.left = p.map(x => x[0]); const rs = p.map(x => x[1]); let s = shuffle(rs); while (rs.length > 1 && new Set(rs).size > 1 && s.every((x, i) => x === rs[i])) s = shuffle(rs); q.right = s;
+  } else if (type === 'lightning') {
+    q.list = (r.lista || []).map(x => ({ p: String(x.p || x.pregunta || ''), r: String(x.r || x.respuesta || '') })).filter(x => x.p);
+    if (!q.list.length) return null; q.li = 0; q.text = q.text || 'Ronda relámpago';
+  } else q.solution = String(r.correcta ?? '').trim();
+  if (!q.text) return null;
+  return q;
+}
+export function answerText(q) {
+  if (!q) return '';
+  if (q.type === 'order') return q.correct.map((x, i) => `${i + 1}. ${x}`).join('\n');
+  if (q.type === 'matching') return q.pairs.map(p => `${p[0]}: ${p[1]}`).join('\n');
+  if (q.type === 'lightning') return q.list.map(x => `${x.p} ${x.r}`).join('\n');
+  if (q.answer) return q.answer.map(i => q.options.length === 2 && q.type === 'truefalse' ? q.options[i] : `${LET[i]}. ${q.options[i]}`).join('\n');
+  return q.solution || '';
+}
+
+// ---------- consultas ----------
+export const curQ = S => S.queue?.[S.qi] || null;
+export const player = (S, id) => S.players.find(p => p.id === id);
+export const byDev = (S, dev) => S.players.find(p => p.dev && p.dev === dev);
+export const targetName = (S, t) => !t ? 'Todos' : t.id ? player(S, t.id)?.name || '?' : S.teams[t.ti]?.name || '?';
+export const effectsOn = (S, t) => S.effects.filter(e => t.id ? e.target.id === t.id : !e.target.id && e.target.ti === t.ti);
+const covers = (e, ti, id) => e.target.id ? e.target.id === id : e.target.ti === ti;
+export function leftText(e, now = Date.now()) {
+  if (e.pending) return 'Falta D20';
+  if (e.unit === 'uso') return 'Hasta usarse';
+  if (e.unit === 'minutos') { const s = Math.max(0, Math.round((e.until - now) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+  return `${e.left} ${e.left === 1 ? 'pregunta' : 'preguntas'}`;
+}
+export function findCard(S, u) {
+  for (const p of S.players) { const c = p.hand.find(x => x.uid === u); if (c) return { card: c, owner: { ti: p.ti, id: p.id }, hand: p.hand }; }
+  for (let ti = 0; ti < S.teams.length; ti++) { const c = S.teams[ti].hand.find(x => x.uid === u); if (c) return { card: c, owner: { ti }, hand: S.teams[ti].hand }; }
+  if (S.draw?.uid === u) return { card: S.draw, owner: null, hand: null };
+  return null;
+}
+export const needsTarget = c => ['restrict', 'block', 'curse', 'stealpoints'].includes(c.action);
+export function targetKinds(c) { return c.action === 'block' || c.action === 'stealpoints' ? ['team'] : c.action === 'curse' ? ['player'] : c.target === 'team' ? ['team'] : c.target === 'player' ? ['player'] : ['team', 'player']; }
+export function points(S, ti, id) {
+  const base = S.pts && S.pts.qi === S.qi ? S.pts.n : S.diff;
+  return base * (S.effects.some(e => e.action === 'double' && covers(e, ti, id)) ? 2 : 1);
+}
+export const canBuzz = (S, p) => !!p && S.buzz.open && !S.buzz.first && S.selected.includes(p.id) && !S.failed.includes(p.ti)
+  && !S.effects.some(e => e.action === 'block' && !e.fresh && covers(e, p.ti, p.id));
+
+// ---------- internos ----------
+const log = (S, icon, text, now) => { S.log.unshift({ id: uid(), icon, text, ts: now }); if (S.log.length > 400) S.log.length = 400; };
+const draw = (C, type) => { const pool = C.deck[type]; if (!pool?.length) return null; return { ...normalizeCard(pool[Math.floor(C.rnd() * pool.length)], type), uid: uid() }; };
+const give = (S, C, card, t) => {
+  const hand = t.id ? player(S, t.id)?.hand : S.teams[t.ti]?.hand;
+  if (!hand) return false;
+  if (hand.length >= HAND_MAX) { log(S, 'bag', `${targetName(S, t)} ya tiene ${HAND_MAX} cartas`, C.now); return false; }
+  hand.push({ ...card, uid: card.uid || uid() }); log(S, 'bag', `${targetName(S, t)} recibe ${card.name}`, C.now); return true;
+};
+function addEffect(S, C, card, target, by, over = {}) {
+  const d = card.dur || { n: 1, unit: 'preguntas' };
+  const e = { id: uid(), icon: card.icon, name: card.name, text: card.effect, action: card.action, good: !['restrict', 'block'].includes(card.action), target, by, unit: d.unit, left: d.n, ...over };
+  if (e.unit === 'uso' && !e.good) { e.unit = 'preguntas'; e.left = 1; }
+  if (e.unit === 'preguntas' && ['question', 'revealed'].includes(S.qPhase)) e.fresh = true; // pregunta en curso no descuenta
+  if (e.left === 'd20') { e.pending = true; S.effects.push(e); openDice(S, C, { who: S._roller || { host: true }, label: `${card.name}: ¿cuánto dura?`, use: { k: 'duration', eid: e.id, unit: d.unit } }); }
+  else { if (e.unit === 'minutos') e.until = C.now + e.left * 60000; S.effects.push(e); }
+  log(S, e.good ? 'sparkles' : 'skull', `${targetName(S, target)} ${e.good ? 'gana' : 'sufre'} ${e.name}. Por ${by}`, C.now);
+  return e;
+}
+function openDice(S, C, d) { d = { id: uid(), result: null, ...d }; if (S.dice) S.diceQ.push(d); else S.dice = d; }
+function endEffect(S, C, e, why) { S.effects = S.effects.filter(x => x !== e); log(S, 'check', `${e.name} terminó en ${targetName(S, e.target)}${why ? '. ' + why : ''}`, C.now); }
+const useEffect = (S, C, action, ti, id) => { const e = S.effects.find(x => x.action === action && covers(x, ti, id)); if (e) endEffect(S, C, e, 'Usada'); return e; };
+const resetBuzz = S => { S.buzz = { open: false, id: null, first: null }; };
+const rank = S => S.teams.map((t, ti) => ({ ti, s: t.score })).sort((a, b) => b.s - a.s);
+function score(S, C, ti, pts, who) {
+  const t = S.teams[ti], before = t.score; t.score = Math.max(0, t.score + pts);
+  S.lastScore = { id: uid(), ti, pts: t.score - before, who: who || '' };
+  return before;
+}
+function advance(S, C) {
+  if (S.qPhase !== 'none') for (const e of [...S.effects]) if (e.unit === 'preguntas' && !e.pending) { if (e.fresh) e.fresh = false; else if (--e.left <= 0) endEffect(S, C, e); }
+  resetBuzz(S); S.failed = []; S.hint = null; S.timer = null; S.lastScore = null; S.event = null;
+  S.selected = S.players.map(p => p.id);
+  if (S.qi + 1 < S.queue.length) { S.qi++; S.qPhase = 'category'; } else { S.qi = S.queue.length; S.qPhase = 'none'; }
+}
+function hintNow(S) { const q = curQ(S); if (q && S.qPhase !== 'none') S.hint = q.hint || null; return S.hint; }
+
+function play(S, C, found, target, by) {
+  const { card, owner } = found; const me = owner || target || { ti: 0 };
+  if (found.hand) found.hand.splice(found.hand.indexOf(card), 1); else S.draw = null; // carta sale de la mano aquí, siempre
+  S.pick = null;
+  S.event = { id: uid(), icon: card.icon, name: card.name, text: card.effect, by, to: needsTarget(card) ? targetName(S, target) : '', bad: ['restrict', 'block', 'curse', 'stealpoints'].includes(card.action) };
+  log(S, 'swords', `${by} usó ${card.name}${S.event.to ? ' contra ' + S.event.to : ''}`, C.now);
+  S._roller = owner ? owner : { host: true };
+  const q = curQ(S), who = owner?.id ? { ti: owner.ti, id: owner.id } : { ti: me.ti };
+  const dice = (use, w = S._roller) => openDice(S, C, { who: w, label: card.name, use });
+  switch (card.action) {
+    case 'restrict': case 'block': addEffect(S, C, card, target, by); break;
+    case 'double': case 'second': case 'immunity': case 'vip': addEffect(S, C, card, who, by); break;
+    case 'curse': { const b = draw(C, 'bad'); if (b) addEffect(S, C, { ...b, action: 'restrict', dur: card.dur }, target, by); break; }
+    case 'eliminate': if (q && q.options && q.answer && q.options.length > 2) {
+      const wrong = q.options.map((_, i) => i).filter(i => !q.answer.includes(i) && !q.gone.includes(i));
+      q.gone.push(...shuffle(wrong, C.rnd).slice(0, Math.min(2, Math.max(0, wrong.length)))); } else back(S, C, found, 'Esta pregunta no tiene opciones para quitar'); break;
+    case 'peek': { const n = S.queue[S.qi + 1]; if (n) S.notes.push({ id: uid(), to: who, icon: card.icon, text: `Siguiente categoría: ${n.cat}` }); else back(S, C, found, 'No hay siguiente pregunta en la tanda'); break; }
+    case 'hint': if (!hintNow(S)) back(S, C, found, 'Esta pregunta no tiene pista'); break;
+    case 'choosetype': S.ask = { who: targetName(S, who) }; break;
+    case 'time': if (S.timer) { S.timer.until += (card.val || 30) * 1000; S.timer.total += card.val || 30; } else S.bonusTime += card.val || 30; break;
+    case 'cleanse': for (const e of [...S.effects]) if (!e.good && e.target.ti === me.ti) endEffect(S, C, e, 'Anulada'); break;
+    case 'steal': if (q && S.qPhase !== 'revealed' && S.qPhase !== 'none') { S.buzz = { open: false, id: uid(), first: { ti: me.ti, id: owner?.id || null } }; } else back(S, C, found, 'No hay pregunta en juego'); break;
+    case 'skip': if (q) { const ev = S.event; advance(S, C); S.event = ev; } else back(S, C, found, 'No hay pregunta que pasar'); break;
+    case 'points': score(S, C, me.ti, card.val || 1, card.name); break;
+    case 'stealpoints': { const n = Math.min(card.val || 1, S.teams[target.ti].score); S.teams[target.ti].score -= n; score(S, C, me.ti, n, card.name); break; }
+    case 'dicestreak': dice({ k: 'streak', ti: me.ti }); break;
+    case 'dicepoints': dice({ k: 'points' }); break;
+    case 'dicecurse': dice({ k: 'curse', dur: card.dur }); break;
+    case 'dicetime': dice({ k: 'time' }, { ti: rank(S).at(-1).ti }); break;
+    case 'diceduel': S.teams.forEach((_, ti) => openDice(S, C, { who: { ti }, label: `${card.name}: ${S.teams[ti].name}`, use: { k: 'duel', ti } })); S.duel = {}; break;
+  }
+  delete S._roller;
+}
+function back(S, C, f, why) { // carta sin efecto posible: vuelve a la mano
+  if (f.hand) f.hand.push(f.card); else S.draw = f.card;
+  S.event = null; log(S, 'rotate', `${f.card.name} vuelve a la mano. ${why}`, C.now); S.notes.push({ id: uid(), to: f.owner, icon: f.card.icon, text: why });
+}
+function applyDice(S, C) {
+  const d = S.dice; if (!d || d.result == null || d.done) return; d.done = true; const n = d.result, u = d.use || { k: 'free' };
+  if (u.k === 'duration') { const e = S.effects.find(x => x.id === u.eid); if (e) { e.pending = false; e.left = n; if (e.unit === 'minutos') e.until = C.now + n * 60000; d.msg = `${e.name} dura ${n} ${u.unit}`; } }
+  else if (u.k === 'points') { S.pts = { n, qi: ['question', 'category'].includes(S.qPhase) ? S.qi : S.qi + 1 }; d.msg = `${n} puntos en juego`; }
+  else if (u.k === 'time') { if (S.timer) { S.timer.until += n * 1000; S.timer.total += n; } else S.bonusTime += n; d.msg = `${n} segundos extra`; }
+  else if (u.k === 'streak') { const x = n >= 20 ? 'todos los' : n >= 16 ? 7 : n >= 11 ? 5 : n >= 6 ? 3 : 1; d.msg = `Gana la ronda con ${x} aciertos`; }
+  else if (u.k === 'curse') { const b = draw(C, 'bad'), t = { ti: rank(S)[0].ti }; if (b) { addEffect(S, C, { ...b, dur: u.dur?.n === 'd20' ? { n: 1, unit: 'preguntas' } : u.dur }, t, 'El dado'); d.msg = `${S.teams[t.ti].name}: ${b.name}`; } }
+  else if (u.k === 'duel') { S.duel[u.ti] = n; if (Object.keys(S.duel).length === S.teams.length) { const m = Math.max(...Object.values(S.duel)); const w = +Object.keys(S.duel).find(k => S.duel[k] === m); S.ask = { who: S.teams[w].name }; d.msg = `${S.teams[w].name} elige tipo de pregunta`; } else d.msg = 'Falta el rival'; }
+  else { // tirada libre: 1-9 maldición, 10-14 carta de dado, 15-20 bendición
+    const type = n >= 15 ? 'good' : n >= 10 ? 'dice' : 'bad', k = draw(C, type); d.msg = `${n === 20 ? 'Crítico. ' : n === 1 ? 'Pifia. ' : ''}${TYPES[type]}: ${k?.name || ''}`;
+    if (k) { if (d.who.host) S.draw = k; else if (type === 'bad') addEffect(S, C, { ...k, dur: k.dur.n === 'd20' ? { n: 1, unit: k.dur.unit } : k.dur }, d.who, 'El dado'); else give(S, C, k, d.who); }
+  }
+  log(S, 'dice', `D20: ${n}. ${d.msg || ''}`, C.now);
+}
+
+// ---------- acciones ----------
+const HOST = {
+  start(S) { S.phase = 'play'; },
+  toLobby(S) { S.phase = 'lobby'; },
+  end(S) { S.phase = 'end'; resetBuzz(S); S.dice = null; },
+  setDiff(S, a) { S.diff = +a.n; },
+  queue(S, a, C) { const rest = S.queue.slice(0, Math.min(S.qi + 1, S.queue.length)); const live = ['category', 'question'].includes(S.qPhase); S.queue = [...rest, ...a.list]; if (!live) advance(S, C); },
+  insert(S, a, C) { S.queue.splice(S.qi + 1, 0, a.q); S.ask = null; if (S.qPhase === 'none') { S.qi = S.queue.length - 2; advance(S, C); } },
+  dismissAsk(S) { S.ask = null; },
+  showQ(S) { if (S.qPhase === 'category') { S.qPhase = 'question'; S.event = null; } },
+  reveal(S) { if (curQ(S)) { S.qPhase = 'revealed'; S.buzz.open = false; } },
+  next(S, a, C) { if (S.qPhase !== 'none' || S.qi + 1 < S.queue.length) advance(S, C); },
+  image(S, a) { const q = S.queue.find(x => x.id === a.qid); if (q) q.imageUrl = a.url; },
+  hint(S, a) { if (a.text) { const q = curQ(S); if (q) q.hint = a.text; } hintNow(S); },
+  hideHint(S) { S.hint = null; },
+  select(S, a) { S.selected = a.all ? S.players.map(p => p.id) : a.none ? [] : S.selected.includes(a.id) ? S.selected.filter(x => x !== a.id) : [...S.selected, a.id]; },
+  buzzOpen(S, a, C) { if (!curQ(S) || S.qPhase === 'revealed') return; S.buzz = { open: true, id: uid(), first: null }; log(S, 'bell', 'Timbre habilitado', C.now); },
+  buzzClose(S) { resetBuzz(S); },
+  word(S, a) { S.buzz = { open: false, id: uid(), first: a.id ? { ti: player(S, a.id).ti, id: a.id } : { ti: +a.ti, id: null } }; },
+  mark(S, a, C) {
+    const f = S.buzz.first; if (!f || S.qPhase === 'revealed') return; const { ti, id } = f, p = id && player(S, id), who = p ? p.name : '';
+    const q = curQ(S), hist = (ok, pts) => S.history.unshift({ text: q?.text || '', cat: q?.cat || '', ti, who, ok, pts, answer: answerText(q) });
+    if (a.ok) {
+      const pts = points(S, ti, id), before = score(S, C, ti, pts, who); useEffect(S, C, 'double', ti, id); hist(true, pts);
+      log(S, 'check', `${who || S.teams[ti].name} acierta. +${pts} para ${S.teams[ti].name}`, C.now);
+      if (p && ++p.correct % 2 === 0) { const k = draw(C, 'player'); if (k) give(S, C, k, { ti, id }); }
+      if (Math.floor(S.teams[ti].score / 5) > Math.floor(before / 5)) {
+        const r = rank(S), solo = r[0].ti === ti && r[0].s > (r[1]?.s ?? -1), k = draw(C, solo ? 'bad' : 'good');
+        if (k && solo) { log(S, 'crown', `${S.teams[ti].name} lidera y cruza ${Math.floor(S.teams[ti].score / 5) * 5} puntos`, C.now); addEffect(S, C, { ...k, dur: k.dur.n === 'd20' ? { n: 1, unit: k.dur.unit } : k.dur }, { ti }, 'El destino'); } else if (k) give(S, C, k, { ti });
+      }
+      S.qPhase = 'revealed'; S.buzz.open = false; S.hint = null;
+    } else if (useEffect(S, C, 'immunity', ti, id)) { resetBuzz(S); }
+    else if (useEffect(S, C, 'second', ti, id)) { log(S, 'rotate', `${who || S.teams[ti].name} intenta otra vez`, C.now); }
+    else { hist(false, 0); log(S, 'x', `${who || S.teams[ti].name} falla`, C.now); S.failed.push(ti); resetBuzz(S);
+      if (S.teams.every((_, i) => S.failed.includes(i))) S.qPhase = 'revealed'; }
+  },
+  adjust(S, a, C) { score(S, C, +a.ti, +a.n, 'Host'); log(S, 'pencil', `Host ajusta ${S.teams[a.ti].name}: ${a.n > 0 ? '+' : ''}${a.n}`, C.now); },
+  drawCard(S, a, C) { S.draw = draw(C, a.type); },
+  dropDraw(S) { S.draw = null; },
+  giveDraw(S, a, C) { if (S.draw && give(S, C, S.draw, a.target)) S.draw = null; },
+  giveCard(S, a, C) { give(S, C, { ...a.card, uid: uid() }, a.target); },
+  discard(S, a, C) { const f = findCard(S, a.uid); if (f?.hand) { f.hand.splice(f.hand.indexOf(f.card), 1); if (S.pick?.uid === a.uid) S.pick = null; log(S, 'trash', `Host descarta ${f.card.name}`, C.now); } },
+  cancelPick(S) { S.pick = null; },
+  removeEffect(S, a, C) { const e = S.effects.find(x => x.id === a.id); if (e) endEffect(S, C, e, 'Host la quitó'); },
+  setEffect(S, a, C) { const e = S.effects.find(x => x.id === a.id); if (!e) return; e.pending = false; e.unit = a.unit; e.left = +a.n; if (a.unit === 'minutos') e.until = C.now + a.n * 60000; },
+  dice(S, a, C) { openDice(S, C, { who: a.who || { host: true }, label: a.who ? `Lanza ${targetName(S, a.who)}` : 'Lanza el host', use: { k: 'free' } }); },
+  diceApply(S, a, C) { if (S.dice?.id === a.id) applyDice(S, C); },
+  diceClose(S) { S.dice = S.diceQ.shift() || null; },
+  timer(S, a, C) { if (a.stop) { S.timer = null; return; } const s = (+a.s || 60) + S.bonusTime; S.bonusTime = 0; S.timer = { until: C.now + s * 1000, total: s }; },
+  lightNext(S, a) { const q = curQ(S); if (!q?.list) return; if (a.ti != null) score(S, null, +a.ti, 1, 'Relámpago'); if (q.li < q.list.length - 1) q.li++; else { S.qPhase = 'revealed'; S.timer = null; } },
+  rename(S, a) { const p = player(S, a.id); if (p && a.name) p.name = a.name.slice(0, 20); },
+  addPlayer(S, a) { const p = { id: uid(), dev: null, ti: +a.ti, name: `Jugador ${S.players.filter(x => x.ti == a.ti).length + 1}`, correct: 0, hand: [] }; S.players.push(p); S.selected.push(p.id); },
+  kick(S, a, C) { const p = player(S, a.id); if (!p) return; S.players = S.players.filter(x => x !== p); S.selected = S.selected.filter(x => x !== p.id); S.effects = S.effects.filter(e => e.target.id !== p.id);
+    if (S.buzz.first?.id === p.id) resetBuzz(S); if (S.dice?.who.id === p.id) S.dice.who = { host: true }; if (S.pick?.id === p.id) S.pick = null; log(S, 'door', `Host sacó a ${p.name}`, C.now); },
+  tick(S, a, C) { for (const e of [...S.effects]) if (e.unit === 'minutos' && !e.pending && e.until <= C.now) endEffect(S, C, e); },
+};
+const BOTH = { // host y celulares
+  play(S, a, C, me) {
+    const f = findCard(S, a.uid); if (!f) return; // ya usada: primero en elegir gana
+    if (me && (!f.owner || (f.owner.id ? f.owner.id !== me.id : f.owner.ti !== me.ti))) return;
+    if (S.phase !== 'play') return;
+    let t = a.target || null; const by = me ? `${me.name} (${S.teams[me.ti].name})` : f.owner ? targetName(S, f.owner) : 'Host';
+    if (needsTarget(f.card)) {
+      const kinds = targetKinds(f.card);
+      if (!t && kinds.length === 1 && kinds[0] === 'team' && f.owner && S.teams.length === 2) t = { ti: 1 - f.owner.ti };
+      if (!t) { S.pick = { uid: a.uid, id: me?.id || null }; return; }
+      if (!kinds.includes(t.id ? 'player' : 'team')) return;
+      if (t.id) { const p = player(S, t.id); if (!p) return; t = { ti: p.ti, id: p.id }; } else if (!S.teams[t.ti]) return; else t = { ti: +t.ti };
+    }
+    play(S, C, f, t, by);
+  },
+  diceRoll(S, a, C, me) { const d = S.dice; if (!d || d.id !== a.id || d.result != null) return; if (me && !(d.who.id ? d.who.id === me.id : d.who.ti === me.ti)) return; d.result = 1 + Math.floor(C.rnd() * 20); },
+};
+const PHONE = {
+  join(S, a, C, me, dev) {
+    if (!dev || S.phase === 'setup' || S.phase === 'end') return; const ti = +a.ti; if (!S.teams[ti]) return;
+    const name = String(a.name || '').trim().slice(0, 20); if (!name) return;
+    if (me && me.ti === ti) { me.name = name; return; }
+    if (me) HOST.kick(S, { id: me.id }, C);
+    let p = S.players.find(x => x.ti === ti && !x.dev && x.id === a.slot) || S.players.find(x => x.ti === ti && !x.dev);
+    if (!p) { p = { id: uid(), ti, correct: 0, hand: [] }; S.players.push(p); S.selected.push(p.id); }
+    const n = S.players.some(x => x !== p && x.ti === ti && x.name.toLowerCase() === name.toLowerCase()) ? `${name} 2` : name;
+    p.name = n; p.dev = dev; log(S, 'users', `${n} entró a ${S.teams[ti].name}`, C.now); C.toast?.(`${n} entró a ${S.teams[ti].name}`);
+  },
+  buzz(S, a, C, me) { if (S.buzz.id === a.id && canBuzz(S, me)) { S.buzz.first = { ti: me.ti, id: me.id }; S.buzz.open = false; log(S, 'bell', `${me.name} (${S.teams[me.ti].name}) timbró primero`, C.now); } },
+  unpick(S, a, C, me) { if (me && S.pick?.id === me.id && S.pick.uid === a.uid) S.pick = null; },
+  leave(S, a, C, me) { if (me) { me.dev = null; log(S, 'door', `${me.name} salió`, C.now); } },
+};
+// from: null = host. {dev} = celular. Devuelve true si la acción existe.
+export function dispatch(S, a, C = {}, from = null) {
+  C = { now: Date.now(), rnd: Math.random, deck: {}, ...C };
+  const me = from ? byDev(S, from.dev) : null;
+  const f = from ? PHONE[a.t] || (me && BOTH[a.t]) : HOST[a.t] || BOTH[a.t];
+  if (!f || S.phase === 'setup') return false;
+  if (from && a.g && a.g !== S.gameId) return false;
+  f(S, a, C, me, from?.dev); return true;
+}
+
+// Lo que ven TV y celulares. Nunca filtra respuesta ni pregunta oculta.
+export function publicView(S, now = Date.now()) {
+  if (S.phase === 'setup') return { phase: 'setup', gameId: S.gameId, now };
+  const q = curQ(S), open = ['question', 'revealed'].includes(S.qPhase), rev = S.qPhase === 'revealed';
+  const pq = q && S.qPhase !== 'none' ? { id: q.id, cat: q.cat, type: q.type } : null;
+  if (pq && open) Object.assign(pq, { text: q.type === 'lightning' ? q.list[q.li].p : ['mime'].includes(q.type) ? 'Mira la actuación y adivina' : q.type === 'audio' ? q.text || 'Escucha y adivina' : q.text,
+    options: q.options || null, gone: q.gone, left: q.left || null, right: q.right || null, imageUrl: q.imageUrl || '' });
+  if (pq && rev) Object.assign(pq, { answer: answerText(q), ok: q.answer || null, expl: q.expl });
+  const { phase, gameId, teams, players, effects, selected, buzz, failed, pick, dice, hint, notes, lastScore, event, timer, qPhase, room } = S;
+  return { phase, gameId, teams, players, effects, selected, buzz, failed, pick, dice, hint, notes: (notes || []).slice(-6), lastScore, event, timer, qPhase, room, q: pq, now,
+    pts: q ? (S.pts && S.pts.qi === S.qi ? S.pts.n : S.diff) : null };
+}

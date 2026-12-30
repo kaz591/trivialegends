@@ -1,0 +1,15 @@
+{
+  "rules": {
+    "rooms": {
+      "$room": {
+        ".read": "$room.matches(/^[A-Z0-9]{4,8}$/)",
+        ".write": "$room.matches(/^[A-Z0-9]{4,8}$/)",
+        "state": { ".validate": "newData.isString() && newData.val().length < 300000" },
+        "actions": { "$id": { ".validate": "newData.isString() && newData.val().length < 4000" } },
+        "presence": { "$dev": { ".validate": "newData.isBoolean()" } },
+        "host": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
