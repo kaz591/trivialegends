@@ -20,7 +20,8 @@ export function modal(html, { cls = '', soft = true, id = '', close } = {}) { if
 export function closeModal() { put('#layer', ''); back?.isConnected && back.focus?.(); const f = onClose; onClose = null; f?.(); }
 export const modalId = () => $('#layer .modal')?.dataset.id;
 export function qr(text) { const q = qrcode(0, 'M'); q.addData(text); q.make(); const n = q.getModuleCount(); let d = ''; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`; return `<svg class="qr" viewBox="-3 -3 ${n + 6} ${n + 6}" role="img" aria-label="Código QR para entrar a la sala" shape-rendering="crispEdges"><rect x="-3" y="-3" width="${n + 6}" height="${n + 6}" fill="#fff"/><path d="${d}" fill="#120a04"/></svg>`; }
-export const link = (mode, room) => `${location.origin}${location.pathname}?mode=${mode}&room=${room}`;
+// TOL_ORIGEN lo pone tools/servir.mjs al jugar en red local
+export const link = (mode, room) => `${mode === 'player' && window.TOL_ORIGEN || location.origin}${location.pathname}?mode=${mode}&room=${room}`;
 export const crest = (t, s = 22) => `<img class="crest" src="img/${esc(t.crest)}.webp" width="${Math.round(s * 1.6)}" height="${Math.round(s * 1.6)}" alt="">`;
 const candle = '<span class="vela" aria-hidden="true"><i></i></span>';
 export const title = (sub, tag = 'p') => `<div class="titulo">${candle}<div><${tag} class="marca">Trivia of Legends</${tag}><p class="lema">${sub}</p></div>${candle}</div>`;
