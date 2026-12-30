@@ -15,6 +15,7 @@
 
 ## Preguntas
 - Tandas de 5 con Gemini. Categoría escrita vale solo para la primera; las otras 4, categorías distintas al azar.
+- Dificultad por aciertos esperados: fácil 7 de cada 10 personas, media la mitad, difícil 3 de cada 10. Ninguna regalada ni imposible. Público: Latinoamérica, de 25 a 70 años, la mayoría cerca de 35.
 - Tipos: múltiple, V/F, ordenar, varias correctas, emparejar, abierta, imagen, completar, numérica, relámpago, mímica, sonido, cadena, canción.
 - Ordenar y emparejar se muestran desordenados. Respuesta muestra el orden correcto.
 - Sonido y canción: botón abre búsqueda de YouTube ya escrita; host pega enlace y suena en la app. No escribir letras de canciones.

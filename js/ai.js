@@ -37,11 +37,16 @@ async function ask(prompt) {
 const FORMAT = {
   multiple: '"opciones":[4 textos],"correcta":"texto exacto de la opción correcta"', multianswer: '"opciones":[4 textos],"correcta":[2 o 3 textos exactos]', truefalse: '"correcta":"V" o "F"',
   order: '"opciones":[4 o 5 elementos reales YA en el orden correcto]. La pregunta dice qué ordenar y con qué criterio', matching: '"pares":[4 objetos {"izquierda","derecha"} correctos]', open: '"correcta":"respuesta corta"',
-  image: '"opciones":[4 textos],"correcta":"texto exacto","busqueda":"título exacto del artículo de Wikipedia en inglés de lo que se VE (obra, bandera, lugar, animal)". La pregunta no nombra la respuesta', fill: '"correcta":"palabra". La pregunta lleva ____', numeric: '"correcta":"número con unidad"',
+  image: '"opciones":[4 textos],"correcta":"texto exacto","busqueda":"título exacto del artículo de Wikipedia en inglés de lo que se VE (obra, bandera, lugar, animal)". La pregunta no nombra la respuesta', fill: '"correcta":"palabra". La pregunta lleva ____', numeric: '"correcta":"número con unidad". Un número menor de 100 que se pueda recordar, contar o calcular (jugadores, cuerdas, países, patas); nunca medidas, récords ni conteos de especialista',
   lightning: '"lista":[10 objetos {"p":"pregunta muy corta","r":"respuesta de 1 a 3 palabras"}]', mime: '"correcta":"lo que se actúa". La pregunta es "Actúa sin hablar"', audio: '"correcta":"qué suena","busqueda":"búsqueda de YouTube para hallar ese sonido"', chain: '"correcta":"3 ejemplos válidos". La pregunta da la palabra inicial y la regla',
   song: '"correcta":"título de la canción y artista","busqueda":"título artista audio oficial". La pregunta pide seguir cantando cuando la música pare. No escribas letra de la canción',
 };
-const DIFF = { 1: 'fácil, nivel escolar básico', 2: 'media, cultura general amplia', 3: 'difícil, para gente curiosa, sin ser técnica' };
+// Se mide por cuánta gente acierta: "fácil" o "difícil" a secas daba preguntas regaladas o imposibles.
+export const DIFF = {
+  1: 'fácil: la aciertan 7 de cada 10 adultos, tras pensarla unos segundos. "¿Qué país tiene forma de bota?" es demasiado fácil; "¿Qué océano baña las costas de Chile?" es el nivel correcto',
+  2: 'media: la acierta la mitad de un grupo de amigos. "¿Quién pintó la Mona Lisa?" es demasiado fácil; "¿Qué país le regaló a Estados Unidos la Estatua de la Libertad?" es el nivel correcto',
+  3: 'difícil pero alcanzable: la aciertan 3 de cada 10. "¿Qué planeta gira acostado sobre su eje?" (Urano) es el nivel correcto; fechas exactas, nombres poco conocidos y datos de especialista son demasiado difíciles',
+};
 const RANDOM = ['multiple', 'multiple', 'multianswer', 'truefalse', 'order', 'matching', 'open', 'numeric', 'fill', 'image'];
 // Categoría manual aplica SOLO a la primera. Las demás: categorías distintas al azar.
 export function planBatch({ type = 'random', cat = '', n = 5, rnd = Math.random }) {
@@ -51,9 +56,12 @@ export function planBatch({ type = 'random', cat = '', n = 5, rnd = Math.random 
 export async function generate(opts) {
   const plan = planBatch(opts), asked = store.json('trivia_asked_questions', []);
   const out = await ask(`Crea ${plan.length} preguntas de trivia en español neutro. Dificultad ${DIFF[opts.diff] || DIFF[2]}. Datos verificables, una sola respuesta posible.
+Juegan amigos y familia de Latinoamérica, de 25 a 70 años y la mayoría cerca de 35, sin especialistas: elige temas que conozca alguien de 35 (también lo popular de los 90 y 2000) sin dejar fuera a los mayores; en anime, videojuegos, series y tecnología solo lo más famoso. Opciones incorrectas creíbles y del mismo tipo que la correcta. Al leer la respuesta deben pensar "casi lo tenía", no "imposible saberlo" ni "era obvio".
+Prohibido que el enunciado, un título o una numeración delaten la respuesta (mal: "¿Cuántos años abarca Cien años de soledad?", ordenar Toy Story 1, 2 y 3). No uses los ejemplos de nivel como preguntas.
+Cada objeto empieza con "revision", escrita antes que lo demás: comprueba el dato (en ordenar, el año o valor de cada elemento, y luego los pones en ese orden; en opciones, si cada una es verdadera o falsa) y estima cuántos de cada 10 la acertarían. Si dudas del dato, si es obvia o si no da el nivel pedido, cámbiala por otra.
 Respeta tipo y categoría de cada una, en este orden:
 ${plan.map((p, i) => `${i + 1}. tipo "${p.tipo}", categoría "${p.categoria}". Campos: ${FORMAT[p.tipo]}`).join('\n')}
-Toda pregunta lleva además "tipo","categoria","pregunta","explicacion" (1 frase) y "pista": 1 o 2 frases completas que ayudan a deducir. La pista nunca contiene la respuesta, ni palabras de ella, ni sinónimos.
+Toda pregunta lleva además "revision","tipo","categoria","pregunta","explicacion" (1 frase) y "pista": 1 o 2 frases completas que ayudan a deducir. La pista nunca contiene la respuesta, ni palabras de ella, ni sinónimos.
 No repitas: ${asked.join(' | ') || 'nada aún'}
 Responde solo JSON: {"preguntas":[...]}`);
   const list = (out.preguntas || out || []).map((r, i) => normalizeQuestion({ ...r, tipo: plan[i]?.tipo || r.tipo, categoria: plan[i]?.categoria || r.categoria })).filter(q => q && !asked.includes(q.text.slice(0, 70)));
