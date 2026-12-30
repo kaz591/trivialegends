@@ -33,6 +33,22 @@ export const MISIONES = [
   { text: 'Haz reír al host a carcajadas.', pts: 2 },
   { text: 'Logra que alguien cuente una anécdota de su infancia.', pts: 2 },
   { text: 'Haz que un rival te dé la razón en voz alta.', pts: 3 },
+  // Trampas: el dueño la activa cuando un rival cae; pts es lo que pierde el equipo que cayó.
+  { text: 'Un rival se pone de pie.', pts: 1, k: 'trampa' },
+  { text: 'Un rival dice "no sé".', pts: 1, k: 'trampa' },
+  { text: 'Un rival mira el celular para algo que no es el juego.', pts: 1, k: 'trampa' },
+  { text: 'Un rival cruza los brazos.', pts: 1, k: 'trampa' },
+  { text: 'Un rival dice tu nombre.', pts: 1, k: 'trampa' },
+  { text: 'Un rival pregunta cómo va el marcador.', pts: 1, k: 'trampa' },
+  { text: 'Un rival le discute una respuesta al host.', pts: 2, k: 'trampa' },
+  { text: 'Un rival bosteza.', pts: 1, k: 'trampa' },
+  { text: 'Un rival aplaude.', pts: 1, k: 'trampa' },
+  { text: 'Un rival canta o tararea sin que se lo pidan.', pts: 1, k: 'trampa' },
+  { text: 'Un rival come algo mientras el host lee la pregunta.', pts: 1, k: 'trampa' },
+  { text: 'Un rival dice una grosería.', pts: 1, k: 'trampa' },
+  { text: 'Un rival se ríe de su propio chiste.', pts: 2, k: 'trampa' },
+  { text: 'Un rival toma un trago sin brindar.', pts: 1, k: 'trampa' },
+  { text: 'Un rival choca la mano con alguien de su equipo.', pts: 1, k: 'trampa' },
 ];
 // Temas de fiesta: con categorías de examen (Medicina, Matemáticas) los juegos salían como tarea.
 export const TEMAS = ['Cine', 'Música', 'Comida', 'Vida diaria', 'Animales', 'Familia', 'Viajes', 'Fiestas', 'Los 90 y 2000', 'Telenovelas', 'Oficios', 'Famosos'];

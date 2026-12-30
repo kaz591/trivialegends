@@ -32,7 +32,7 @@ export function newGame(S, now = Date.now(), keep = false) { // keep: revancha c
   if (!keep) teams.forEach((t, ti) => { for (let i = 0; i < S.perTeam; i++) players.push({ id: uid(), dev: null, ti, name: `Jugador ${i + 1}`, correct: 0, hand: [] }); });
   Object.assign(S, { gameId: uid(), phase: 'lobby', teams, players, queue: [], qi: -1, qPhase: 'none', effects: [], selected: players.map(p => p.id),
     buzz: { open: false, id: null, first: null }, failed: [], pick: null, props: [], dice: null, diceQ: [], draw: null, hint: null, notes: [], ask: null,
-    lastScore: null, event: null, timer: null, bonusTime: 0, race: null, duel: null, pts: null, mg: null, mgTi: null, guess: [], only: null, giros: S.giros !== false, log: [], history: [], startedAt: now });
+    lastScore: null, event: null, timer: null, bonusTime: 0, race: null, duel: null, pts: null, mg: null, mgTi: null, guess: [], only: null, prevSel: null, giros: S.giros !== false, log: [], history: [], startedAt: now });
   return S;
 }
 
@@ -171,7 +171,7 @@ function raceHit(S, C, ti) {
 const fijo = k => ({ ...k, dur: k.dur.n === 'd20' ? { n: 1, unit: k.dur.unit } : k.dur });
 // Mini juego por turnos: le toca al equipo siguiente y, dentro de él, a quien menos ha actuado.
 function turn(S, ti = S.mgTi == null ? 0 : (S.mgTi + 1) % S.teams.length, id) {
-  const l = S.players.filter(p => p.ti === ti), on = l.filter(p => p.dev), a = (on.length ? on : l).sort((x, y) => (x.acts || 0) - (y.acts || 0))[0];
+  const eq = S.players.filter(p => p.ti === ti), ch = eq.filter(p => S.selected.includes(p.id)), l = ch.length ? ch : eq, on = l.filter(p => p.dev), a = (on.length ? on : l).sort((x, y) => (x.acts || 0) - (y.acts || 0))[0];
   S.mg = { ti, id: id || a?.id || null, i: 0, hits: 0, on: false };
 }
 const inGame = S => S.qPhase === 'question' && isTurn(curQ(S)?.type) && S.mg;
@@ -218,6 +218,13 @@ function applyProp(S, C, x, to) {
   else if (x.card) addEffect(S, C, fijo(x.card), to, 'El destino');
   return true;
 }
+// ---------- campeones: quién responde por cada equipo ----------
+export const champs = S => S.players.some(p => !S.selected.includes(p.id)) ? S.players.filter(p => S.selected.includes(p.id)) : []; // vacío: responden todos
+function champion(S, a) { // id: solo esa persona por su equipo; repetir, o solo ti: todo el equipo
+  const p = a.id && player(S, a.id), ti = p ? p.ti : +a.ti, eq = S.players.filter(x => x.ti === ti).map(x => x.id), on = eq.filter(id => S.selected.includes(id));
+  return [...S.selected.filter(id => !eq.includes(id)), ...(p && !(on.length === 1 && on[0] === p.id) ? [p.id] : eq)];
+}
+const enrol = (S, p) => [S.selected, S.prevSel].forEach(l => { if (l && S.players.every(x => x === p || x.ti !== p.ti || l.includes(x.id))) l.push(p.id); }); // si su equipo ya tiene campeón, el nuevo espera
 // ---------- misiones secretas ----------
 function pickMission(C, p, no) { // evita las que ya tuvo y la que el host acaba de cambiar
   const all = (C.missions || MISIONES).filter(m => m.text), l = all.filter(m => !(p?.old || []).includes(m.text) && m.text !== no?.text), o = l.length ? l : all;
@@ -226,7 +233,11 @@ function pickMission(C, p, no) { // evita las que ya tuvo y la que el host acaba
 function setMission(S, C, p, m) { p.mis = { ...m, uid: uid(), n: 0, claim: false }; p.old = [...(p.old || []), m.text]; log(S, 'send', `${p.name} recibe misión secreta: ${m.text}`, C.now); }
 const giveMission = (S, C, p, why) => !!p && !p.mis && !S.props?.some(x => x.k === 'mision' && x.to.id === p.id) && propose(S, C, { k: 'mision', to: { ti: p.ti, id: p.id }, why });
 function doneMission(S, C, p) {
-  const m = p.mis; p.mis = null; p.mpts = (p.mpts || 0) + m.pts; p.mok = (p.mok || 0) + 1; S.teams[p.ti].score += m.pts;
+  const m = p.mis;
+  if (m.k === 'trampa') {
+    const v = m.victim, n = m.pts; if (!v || !S.teams[v.ti]) return; p.mis = null; p.mok = (p.mok || 0) + 1; score(S, C, v.ti, -n, 'Carta trampa');
+    S.event = { id: uid(), icon: '🪤', name: 'Carta trampa', text: `${m.text} Cayó ${targetName(S, v)}: ${S.teams[v.ti].name} pierde ${n} ${n === 1 ? 'punto' : 'puntos'}.`, by: p.name, to: '', bad: true, giro: true }; log(S, 'drama', `${p.name} activa su trampa: ${m.text} Cae ${targetName(S, v)} -${n}`, C.now); return;
+  } p.mis = null; p.mpts = (p.mpts || 0) + m.pts; p.mok = (p.mok || 0) + 1; S.teams[p.ti].score += m.pts;
   S.event = { id: uid(), icon: '📜', name: 'Misión cumplida', text: `${m.text} +${m.pts} para ${S.teams[p.ti].name}.`, by: p.name, to: '', bad: false, giro: true }; log(S, 'crown', `${p.name} cumple su misión: ${m.text} +${m.pts}`, C.now);
 }
 const avance = (S, C, p, k, v = 1) => { const m = p?.mis; if (m?.k !== k || !k) return; m.n = v ? m.n + v : 0; if (m.n >= m.goal) doneMission(S, C, p); };
@@ -235,8 +246,8 @@ function advance(S, C) {
   const between = S.qPhase !== 'none';
   if (S.qPhase !== 'none') for (const e of [...S.effects]) if (e.unit === 'preguntas' && !e.pending) { if (e.fresh) e.fresh = false; else if (--e.left <= 0) endEffect(S, C, e); }
   resetBuzz(S); S.failed = []; S.hint = null; S.timer = null; S.lastScore = null; S.event = null; S.mg = null; S.guess = [];
-  S.selected = S.players.map(p => p.id);
-  if (S.qi + 1 < S.queue.length) { S.qi++; S.qPhase = 'category'; if (S.only && !noBuzz(curQ(S))) { if (S.only.every(id => player(S, id))) S.selected = S.only; S.only = null; } if (between && S.giros !== false && !S.props?.some(x => x.giro) && C.rnd() < .35) propose(S, C, { giro: true }); } else { S.qi = S.queue.length - 1; S.qPhase = 'none'; } // se queda en la última: la próxima que llegue es qi + 1
+  if (S.prevSel) { S.selected = S.prevSel; S.prevSel = null; } // terminó el duelo: vuelven los campeones
+  if (S.qi + 1 < S.queue.length) { S.qi++; S.qPhase = 'category'; if (S.only && !noBuzz(curQ(S))) { if (S.only.every(id => player(S, id))) { S.prevSel = S.selected; S.selected = S.only; } S.only = null; } if (between && S.giros !== false && !S.props?.some(x => x.giro) && C.rnd() < .35) propose(S, C, { giro: true }); } else { S.qi = S.queue.length - 1; S.qPhase = 'none'; } // se queda en la última: la próxima que llegue es qi + 1
 }
 function hintNow(S) { const q = curQ(S); if (q && S.qPhase !== 'none') S.hint = q.hint || null; return S.hint; }
 
@@ -257,7 +268,7 @@ function play(S, C, found, target, by, from) {
     case 'restrict': case 'block': addEffect(S, C, card, target, firma, { from, secret }); break;
     case 'double': case 'second': case 'immunity': case 'vip': case 'mirror': case 'bet': addEffect(S, C, card, who, by, { secret }); break;
     case 'mission': if (!owner?.id || !giveMission(S, C, player(S, owner.id), `${targetName(S, owner)} usó ${card.name}`)) back(S, C, found, owner?.id ? 'Ya tienes una misión. Cúmplela primero' : 'Solo la puede usar un jugador'); break;
-    case 'duel': if (!owner?.id || player(S, target.id).ti === owner.ti) back(S, C, found, 'El duelo es entre un jugador y un rival'); else if (inPlay && !noBuzz(q)) { S.selected = [owner.id, target.id]; S.failed = []; } else S.only = [owner.id, target.id]; break;
+    case 'duel': if (!owner?.id || player(S, target.id).ti === owner.ti) back(S, C, found, 'El duelo es entre un jugador y un rival'); else if (inPlay && !noBuzz(q)) { S.prevSel ||= S.selected; S.selected = [owner.id, target.id]; S.failed = []; } else S.only = [owner.id, target.id]; break;
     case 'curse': { const b = draw(C, 'bad'); if (b) addEffect(S, C, { ...b, action: 'restrict', dur: card.dur }, target, firma, { from, secret }); else back(S, C, found, 'No quedan cartas problema en el mazo'); break; }
     case 'eliminate': if (inPlay && q.options && q.answer && q.options.length - q.gone.length > q.answer.length) {
       const wrong = q.options.map((_, i) => i).filter(i => !q.answer.includes(i) && !q.gone.includes(i));
@@ -315,7 +326,7 @@ const HOST = {
   propNo(S, a) { S.props = S.props?.filter(x => x.id !== a.id); },
   misDrop(S, a) { const p = player(S, a.id); if (p) p.mis = null; },
   misOk(S, a, C) { const p = player(S, a.id); if (p?.mis) doneMission(S, C, p); },
-  misNo(S, a) { const p = player(S, a.id); if (p?.mis) { p.mis.claim = false; S.notes.push({ id: uid(), to: { ti: p.ti, id: p.id }, icon: '📜', text: 'El host dice que tu misión aún no está cumplida.' }); } },
+  misNo(S, a) { const p = player(S, a.id); if (p?.mis) { p.mis.claim = false; p.mis.victim = null; S.notes.push({ id: uid(), to: { ti: p.ti, id: p.id }, icon: '📜', text: 'El host dice que tu misión aún no está cumplida.' }); } },
   misLeak(S, a, C) { const p = player(S, a.id); if (!p?.mis) return; const m = p.mis; p.mis = null; score(S, C, p.ti, -2, 'Misión revelada'); S.event = { id: uid(), icon: '🤐', name: 'Misión revelada', text: `Contó su misión secreta. ${S.teams[p.ti].name} pierde 2 puntos.`, by: p.name, to: '', bad: true, giro: true }; log(S, 'x', `${p.name} contó su misión: ${m.text} -2`, C.now); },
   guessFor(S, a, C) { putGuess(S, C, +a.ti, null, a.v); },
   setPrice(S, a) { const q = curQ(S), n = price(a.v); if (q?.type === 'precio' && S.qPhase === 'question' && n) { q.price = n; q.solution = cop(n); } },
@@ -336,7 +347,9 @@ const HOST = {
   image(S, a) { const q = S.queue.find(x => x.id === a.qid); if (q) q.imageUrl = a.url; },
   hint(S, a) { if (a.text) { const q = curQ(S); if (q) q.hint = a.text; } hintNow(S); },
   hideHint(S) { S.hint = null; },
-  select(S, a) { S.selected = a.all ? S.players.map(p => p.id) : a.none ? [] : S.selected.includes(a.id) ? S.selected.filter(x => x !== a.id) : [...S.selected, a.id]; },
+  select(S, a) { S.selected = a.all ? S.players.map(p => p.id) : a.none ? [] : champion(S, a); },
+  tvPart(S, a) { S.tvOff = { ...S.tvOff, [a.k]: !S.tvOff?.[a.k] }; },
+  propMis(S, a, C) { const x = S.props?.find(x => x.id === a.id), m = (C.missions || MISIONES)[a.i]; if (x?.mis && m?.text) x.mis = m; },
   buzzOpen(S, a, C) { if (!curQ(S) || noBuzz(curQ(S)) || S.qPhase === 'revealed') return; S.buzz = { open: true, id: uid(), first: null, t0: C.now }; log(S, 'bell', 'Timbre habilitado', C.now); },
   buzzClose(S) { resetBuzz(S); },
   word(S, a) { S.buzz = { open: false, id: uid(), first: a.id ? { ti: player(S, a.id).ti, id: a.id } : { ti: +a.ti, id: null } }; },
@@ -371,8 +384,9 @@ const HOST = {
   lightNext(S, a, C) { const q = curQ(S); if (!q?.list) return; if (a.ti != null) milestone(S, C, +a.ti, score(S, C, +a.ti, 1, 'Relámpago')); if (q.li < q.list.length - 1) q.li++; else { S.qPhase = 'revealed'; S.timer = null; } },
   restart(S, a, C) { newGame(S, C.now, true); },
   rename(S, a) { const p = player(S, a.id); if (p && a.name) p.name = a.name.slice(0, 20); },
-  addPlayer(S, a) { const p = { id: uid(), dev: null, ti: +a.ti, name: `Jugador ${S.players.filter(x => x.ti == a.ti).length + 1}`, correct: 0, hand: [] }; S.players.push(p); S.selected.push(p.id); },
-  kick(S, a, C) { const p = player(S, a.id); if (!p) return; S.players = S.players.filter(x => x !== p); S.selected = S.selected.filter(x => x !== p.id); S.effects = S.effects.filter(e => e.target.id !== p.id);
+  addPlayer(S, a) { const p = { id: uid(), dev: null, ti: +a.ti, name: `Jugador ${S.players.filter(x => x.ti == a.ti).length + 1}`, correct: 0, hand: [] }; S.players.push(p); enrol(S, p); },
+  kick(S, a, C) { const p = player(S, a.id); if (!p) return; S.players = S.players.filter(x => x !== p); S.selected = S.selected.filter(x => x !== p.id); S.prevSel &&= S.prevSel.filter(x => x !== p.id); const eq = S.players.filter(x => x.ti === p.ti).map(x => x.id); if (!S.prevSel && S.selected.length && !eq.some(id => S.selected.includes(id))) S.selected.push(...eq); // se fue el campeón: responde todo su equipo
+    S.effects = S.effects.filter(e => e.target.id !== p.id);
     if (S.buzz.first?.id === p.id) resetBuzz(S); if (S.dice?.who.id === p.id) S.dice.who = { host: true }; if (S.pick?.id === p.id) S.pick = null; if (S.mg?.id === p.id) S.mg.id = null; S.guess = (S.guess || []).filter(g => g.id !== p.id); log(S, 'door', `Host sacó a ${p.name}`, C.now); },
   tick(S, a, C) { for (const e of [...S.effects]) if (e.unit === 'minutos' && !e.pending && e.until <= C.now) endEffect(S, C, e); },
 };
@@ -401,7 +415,7 @@ const PHONE = {
     if (me && me.ti === ti) { me.name = name; return; }
     if (me) HOST.kick(S, { id: me.id }, C);
     let p = S.players.find(x => x.ti === ti && !x.dev && x.id === a.slot) || S.players.find(x => x.ti === ti && !x.dev);
-    if (!p) { p = { id: uid(), ti, correct: 0, hand: [] }; S.players.push(p); S.selected.push(p.id); }
+    if (!p) { p = { id: uid(), ti, correct: 0, hand: [] }; S.players.push(p); enrol(S, p); }
     const n = S.players.some(x => x !== p && x.ti === ti && x.name.toLowerCase() === name.toLowerCase()) ? `${name} 2` : name;
     p.name = n; p.dev = dev; log(S, 'users', `${n} entró a ${S.teams[ti].name}`, C.now); C.toast?.(`${n} entró a ${S.teams[ti].name}`);
   },
@@ -409,8 +423,8 @@ const PHONE = {
     const f = S.buzz.first; // empate: Timbre VIP le gana a quien llegó hasta TIE_MS antes
     if (f?.at != null && S.buzz.id === a.id && f.id !== me?.id && S.qPhase !== 'revealed' && C.now - f.at <= TIE_MS && hasVip(S, me) && !hasVip(S, player(S, f.id)) && canBuzz({ ...S, buzz: { open: true, first: null } }, me)) { S.buzz.first = { ti: me.ti, id: me.id, at: f.at }; log(S, 'bell', `${me.name} gana el empate con Timbre VIP`, C.now); return; }
     if (S.buzz.id === a.id && canBuzz(S, me)) { S.buzz.first = { ti: me.ti, id: me.id, at: C.now }; S.buzz.open = false; log(S, 'bell', `${me.name} (${S.teams[me.ti].name}) timbró primero`, C.now); avance(S, C, me, 'timbre'); } },
-  guess(S, a, C, me) { if (me) putGuess(S, C, me.ti, me.id, a.v); },
-  misClaim(S, a, C, me) { if (me?.mis && !me.mis.k && me.mis.uid === a.uid) { me.mis.claim = true; C.toast?.(`${me.name} dice que cumplió su misión`); } },
+  guess(S, a, C, me) { if (me && S.selected.includes(me.id)) putGuess(S, C, me.ti, me.id, a.v); },
+  misClaim(S, a, C, me) { const m = me?.mis; if (!m || m.uid !== a.uid || (m.k && m.k !== 'trampa')) return; if (m.k) { const v = player(S, a.target?.id); if (!v || v.ti === me.ti) return; m.victim = { ti: v.ti, id: v.id }; } m.claim = true; C.toast?.(`${me.name} ${m.k ? 'activa una trampa' : 'dice que cumplió su misión'}`); },
   unpick(S, a, C, me) { if (me && S.pick?.id === me.id && S.pick.uid === a.uid) S.pick = null; },
   leave(S, a, C, me) { if (me) { me.dev = null; log(S, 'door', `${me.name} salió`, C.now); } },
 };
@@ -435,7 +449,7 @@ export function publicView(S, now = Date.now()) {
   // Reto secreto viaja solo con el reloj andando y a los celulares: se muestra solo a quien actúa. shortcut: sala pública, quien abra las herramientas del navegador puede leerlo; cifrar por celular si importa.
   const g = q && S.mg && open && isTurn(q.type) ? { ...S.mg, n: q.list.length, ve: GAMES[q.type].ve, pts: gamePts(S), item: S.mg.on && GAMES[q.type].ve !== 'host' ? q.list[S.mg.i] : null } : null;
   const { phase, gameId, teams, players, effects, selected, buzz, failed, pick, dice, hint, notes, lastScore, event, timer, qPhase, room, race } = S;
-  return { phase, gameId, teams, players, effects, selected, buzz, failed, pick, dice, hint, notes: (notes || []).slice(-6), lastScore, event, timer, qPhase, room, race, q: pq, mg: g, now,
+  return { phase, gameId, teams, players, effects, selected, buzz, failed, pick, dice, hint, notes: (notes || []).slice(-6), lastScore, event, timer, qPhase, room, race, tv: S.tvOff || {}, q: pq, mg: g, now,
     guess: q?.type === 'precio' && open ? (S.guess || []).map(x => rev ? x : { ti: x.ti, id: x.id }) : [], stats: phase === 'end' ? stats(S) : null,
     pts: q ? (S.pts && S.pts.qi === S.qi ? S.pts.n : S.diff) : null };
 }
