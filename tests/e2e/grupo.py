@@ -47,7 +47,13 @@ with sync_playwright() as pw:
     c=b.new_context(); v2=c.new_page(); v2.add_init_script(INIT); n=[]; import re as rx
     def vieja(r):
         n.append(1); x=r.fetch(); t=x.text(); r.fulfill(response=x,body=rx.sub(r"VER = '[^']*'","VER = '2000-01-01.1'",t) if len(n)==1 else t)
-    c.route('**/js/engine.js',vieja); v2.goto(U+f'?mode=tv&room={code}'); v2.wait_for_function("async()=>sessionStorage.tol_ver&&(await import('./js/engine.js')).VER>'2001'&&document.querySelector('.tv')",timeout=10000); v2.wait_for_timeout(500); assert len(n) in (2,3),n; c.close(); print('OK TV se actualiza sola')
+    c.route('**/js/engine.js',vieja); v2.goto(U+f'?mode=tv&room={code}'); al_dia=False
+    for _ in range(40): # wait_for_function no espera promesas
+        v2.wait_for_timeout(250)
+        try: al_dia=v2.evaluate("async()=>!!sessionStorage.tol_ver&&(await import('./js/engine.js')).VER>'2001'&&!!document.querySelector('.tv')")
+        except Exception: pass # justo recargando
+        if al_dia: break
+    assert al_dia and len(n) in (2,3),n; c.close(); print('OK TV se actualiza sola')
     # dos erradas del mismo equipo: rescate con aprobación del host
     for k in range(2):
         h.wait_for_selector('[data-change=gtype]'); h.select_option('[data-change=gtype]','open'); h.click('[data-submit=gen] .btn.big'); h.click('text=Revelar pregunta'); h.click('text=Habilitar timbre'); ph['Beto'].click('.dome'); h.click('[data-act=mark]:not([data-ok])'); h.wait_for_timeout(200)
