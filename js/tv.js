@@ -75,7 +75,7 @@ function mid() {
   return h + `<div class="foot"><span>${q && ve('pts') ? S.mg ? `${S.mg.pts} ${S.mg.pts === 1 ? 'punto' : 'puntos'} por acierto` : `Vale ${S.pts} ${S.pts === 1 ? 'punto' : 'puntos'}` : ''}${S.race ? ` ${raceText(S)}` : ''}</span>${ve('net') || status !== 'online' ? `<span class="st ${status === 'online' ? '' : 'off'}">${ic(STATUS[status][1], 18)}${STATUS[status][0]}</span>` : ''}${ve('qr') ? `<span class="join"><span>Únete</span><span class="code">${esc(room)}</span><span class="mqr">${qr(link('player', room))}</span></span>` : ''}</div>`;
 }
 // Opciones SIEMPRE visibles: baja el tamaño hasta que quepa todo.
-function fit() { const l = $('.tv .leaf'); if (!l || innerWidth <= 800) return; let s = 1.45; l.style.setProperty('--s', s); while (l.scrollHeight > l.clientHeight + 1 && s > .35) { s -= .05; l.style.setProperty('--s', s); } l.querySelectorAll('img').forEach(i => { i.onload = fit; i.onerror = () => { i.remove(); fit(); }; }); }
+function fit() { const l = $('.tv .leaf'); if (!l || innerWidth <= 800) return; l.querySelectorAll('img').forEach(i => { i.style.display = i.complete ? '' : 'none'; i.onload = fit; i.onerror = () => { i.remove(); fit(); }; }); /* foto a medio bajar desbordaba la hoja */ let s = 1.45; l.style.setProperty('--s', s); while (l.scrollHeight > l.clientHeight + 1 && s > .35) { s -= .05; l.style.setProperty('--s', s); } }
 // 100 personas dijeron: cada respuesta que atinan, o cada fallo, sale en grande
 let quita;
 function tablero(a, b) {

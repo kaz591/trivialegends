@@ -16,27 +16,36 @@ export async function listModels() {
   known = (d.models || []).filter(m => m.supportedGenerationMethods?.includes('generateContent')).map(m => m.name.replace('models/', '')); return known;
 }
 const errText = (s, d) => s === 400 && /key/i.test(d?.error?.message || '') || s === 401 || s === 403 ? 'Clave de Gemini inválida. Revísala en Ajustes.' : s === 429 ? 'Gemini sin cuota por ahora. Espera un minuto.' : d?.error?.message || `Error ${s} de Gemini`;
-const lentos = {}; // modelo que se pasó del minuto: diez minutos al final de la fila, para no esperarlo en cada pedido
+const lentos = store.json('gemini_lentos', {}); // modelo que se pasó del minuto: diez minutos al final de la fila, para no esperarlo en cada pedido
+const lento = m => { lentos[m] = Date.now(); store.set('gemini_lentos', JSON.stringify(lentos)); };
 async function candidates() {
   // El mejor va primero siempre: si un día estuvo saturado, no quedarse para siempre con el de respaldo.
   const base = ['gemini-flash-latest', store.get('gemini_model'), 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
   if (!known) try { await listModels(); } catch (e) { if (/inválida/.test(e.message)) throw e; }
-  const flash = (known || []).filter(m => /flash/.test(m) && !/image|tts|audio|live|embed/.test(m)).sort().reverse();
-  const l = [...new Set([...base, ...flash])].filter(m => m && (!known || known.includes(m))).slice(0, 6), lento = m => Date.now() - (lentos[m] || 0) < 600000; return [...l.filter(m => !lento(m)), ...l.filter(lento)];
+  const flash = (known || []).filter(m => /flash/.test(m) && !/image|tts|audio|live|embed|omni/.test(m)).sort().reverse();
+  const l = [...new Set([...base, ...flash])].filter(m => m && (!known || known.includes(m))).slice(0, 8), tarda = m => Date.now() - (lentos[m] || 0) < 600000; return [...l.filter(m => !tarda(m)), ...l.filter(tarda)];
 }
 // Sin maxOutputTokens bajo: modelos nuevos gastan tokens "pensando" y cortaban la pista a media frase.
-async function ask(prompt, fotos = []) {
-  let last = new Error('Gemini no respondió');
-  for (const m of await candidates()) {
-    try {
-      const r = await fetch(`${API}models/${m}:generateContent?key=${encodeURIComponent(store.get('gemini_api_key', ''))}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout?.(60000),
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, ...fotos] }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 16384, temperature: 0.9 } }) });
-      const d = await r.json(); if (!r.ok) { last = new Error(errText(r.status, d)); if (/inválida/.test(last.message)) throw last; continue; }
-      const t = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
-      const out = JSON.parse(t.replace(/^```(?:json)?|```$/g, '').trim()); store.set('gemini_model', m); return out;
-    } catch (e) { last = e; if (e.name === 'TimeoutError') { lentos[m] = Date.now(); last = new Error('Gemini tardó demasiado. Intenta otra vez.'); } if (/inválida/.test(e.message)) throw e; }
-  }
-  throw last;
+async function uno(m, prompt, fotos, signal) {
+  const r = await fetch(`${API}models/${m}:generateContent?key=${encodeURIComponent(store.get('gemini_api_key', ''))}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, ...fotos] }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 16384, temperature: 0.9, ...(/2\.5-flash/.test(m) ? { thinkingConfig: { thinkingBudget: 512 } } : {}) } }) }); // "revision" ya lo hace razonar por escrito
+  const d = await r.json(); if (!r.ok) throw new Error(errText(r.status, d));
+  const t = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join(''); return JSON.parse(t.replace(/^```(?:json)?|```$/g, '').trim());
+}
+// Carrera: si un modelo no contesta en `espera`, sale el siguiente a la par y gana el primero que responda. Antes uno colgado costaba un minuto.
+async function ask(prompt, fotos = [], espera = 7000) {
+  const l = await candidates();
+  return new Promise((ok, no) => {
+    const en = new Set(), ctl = new AbortController(); let i = 0, fin = false, reloj, last = new Error('Gemini no respondió');
+    const cierra = (f, v) => { fin = true; clearTimeout(reloj); clearTimeout(tope); ctl.abort(); f(v); }, tope = setTimeout(() => cierra(no, new Error('Gemini tardó demasiado. Intenta otra vez.')), 60000);
+    const sale = () => {
+      clearTimeout(reloj); if (fin || en.size >= 3) return; if (i >= l.length) { if (!en.size) cierra(no, last); return; }
+      const m = l[i++], n = i; en.add(m); reloj = setTimeout(sale, espera);
+      uno(m, prompt, fotos, AbortSignal.any([ctl.signal, AbortSignal.timeout(espera * 3)])).then(out => { if (fin) return; for (const x of en) if (l.indexOf(x) < n - 1) lento(x); store.set('gemini_model', m); cierra(ok, out); },
+        e => { en.delete(m); if (fin) return; lento(m); if (e.name === 'TimeoutError') { e = new Error('Gemini tardó demasiado. Intenta otra vez.'); } last = e; if (/inválida/.test(e.message)) cierra(no, e); else sale(); });
+    };
+    sale();
+  });
 }
 const FORMAT = {
   multiple: '"opciones":[4 textos],"correcta":"texto exacto de la opción correcta"', multianswer: '"opciones":[4 textos],"correcta":[2 o 3 textos exactos]', truefalse: '"correcta":"V" o "F"',
@@ -67,6 +76,7 @@ export function planBatch({ type = 'random', cat = '', n = 5, own = false, rnd =
   return Array.from({ length: n }, (_, i) => { const t = tipo(i); return { tipo: t, categoria: i === 0 && cat.trim() ? cat.trim() : tema(t) }; });
 }
 const askKey = q => (isTurn(q.type) ? q.list.map(x => x.p).join(', ') : q.text).slice(0, 70);
+const PISTA = `Pista: 1 o 2 frases completas con un dato NUEVO, concreto y verdadero sobre la respuesta (época, lugar, para qué sirve, con qué se relaciona, algo famoso que le pasó) que alguien de 35 años conozca. Usa solo datos de los que estés totalmente seguro: si dudas de uno (parentescos, fechas, quién hizo qué), usa otro. Debe permitir descartar por lo menos la mitad de las opciones, o acercarse mucho si no hay opciones, y aun así dejar una duda razonable. Inútil, prohibido: repetir la pregunta, "es muy famoso", "piensa bien", "es un país de Europa" si todas las opciones lo son. Delata, prohibido: la respuesta, palabras de ella, sinónimos, su traducción, iniciales o número de letras. En numéricas da una comparación o un rango; en ordenar, qué va primero o último; en verdadero o falso, un dato que haga dudar sin decir cuál es. Ejemplo, para no copiar: "¿Qué país regaló la Estatua de la Libertad?": mala "Es un país europeo"; buena "Ese mismo siglo levantó la torre de hierro más conocida del mundo".`;
 export async function generate(opts) {
   const plan = planBatch(opts), asked = store.json('trivia_asked_questions', []);
   const prompt = `Crea ${plan.length} preguntas de trivia o mini juegos de fiesta en español neutro. Dificultad ${DIFF[opts.diff] || DIFF[2]}. Datos verificables, una sola respuesta posible.
@@ -75,17 +85,17 @@ Prohibido que el enunciado, un título o una numeración delaten la respuesta (m
 Cada objeto empieza con "revision", escrita antes que lo demás: comprueba el dato (en ordenar, el año o valor de cada elemento, y luego los pones en ese orden; en opciones, si cada una es verdadera o falsa) y estima cuántos de cada 10 la acertarían. Si dudas del dato, si es obvia o si no da el nivel pedido, cámbiala por otra de la misma categoría y el mismo tipo. La pregunta siempre trata de su categoría y nunca menciona estas instrucciones.
 ${plan.some(p => isGame(p.tipo)) ? 'En los mini juegos la categoría es el tema, la dificultad es qué tan conocido es lo que hay que adivinar, y no llevan "pista". Que den risa y se entiendan al instante. Sin temas sexuales, políticos ni crueles.\n' : ''}Respeta tipo y categoría de cada una, en este orden:
 ${plan.map((p, i) => `${i + 1}. tipo "${p.tipo}", categoría "${p.categoria}". Campos: ${FORMAT[p.tipo]}`).join('\n')}
-Toda pregunta lleva además "revision","tipo","categoria","pregunta","explicacion" (1 frase) y "pista": 1 o 2 frases completas que ayudan a deducir. La pista nunca contiene la respuesta, ni palabras de ella, ni sinónimos.
+Toda pregunta lleva además "revision","tipo","categoria","pregunta","explicacion" (1 frase) y "pista". ${PISTA}
 No repitas: ${asked.join(' | ') || 'nada aún'}
 Responde solo JSON: {"preguntas":[...]}`;
   const read = out => [].concat(out?.preguntas || out || []).map((r, i) => normalizeQuestion({ ...r, imageUrl: '', tipo: plan[i]?.tipo || r.tipo, categoria: plan[i]?.categoria || r.categoria })).filter(q => q && !asked.includes(askKey(q)));
-  let list = read(await ask(prompt)); if (!list.length) list = read(await ask(prompt)); // a veces llega vacía o repetida: un reintento
+  let list = read(await ask(prompt, [], 4000 + plan.length * 500)); if (!list.length) list = read(await ask(prompt, [], 4000 + plan.length * 500)); // a veces llega vacía o repetida: un reintento
   if (!list.length) throw new Error('Gemini devolvió preguntas incompletas. Intenta otra vez.');
   store.set('trivia_asked_questions', JSON.stringify([...asked, ...list.map(askKey)].slice(-100)));
   return conImagen(list);
 }
 export async function makeHint(q, answer) {
-  const d = await ask(`Pregunta de trivia: ${JSON.stringify(q.text)}. Respuesta secreta: ${JSON.stringify(answer)}. Escribe una pista útil de 1 o 2 frases completas, en español. Nunca incluyas la respuesta, partes de ella ni sinónimos. JSON: {"pista":"..."}`);
+  const d = await ask(`Pregunta de trivia: ${JSON.stringify(q.text)}.${q.options ? ` Opciones: ${q.options.join(' | ')}.` : ''} Respuesta secreta: ${JSON.stringify(answer)}. ${PISTA} JSON: {"pista":"..."}`);
   const h = String(d.pista || '').trim(); if (!h || hintLeaks(h, q)) throw new Error('La pista decía la respuesta. Toca Pista otra vez.'); return h;
 }
 // IA lee solo cartas sin acción. Resultado queda guardado en la carta: no gasta tokens otra vez.

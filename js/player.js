@@ -24,12 +24,12 @@ function onState(s) {
 const mine = () => [...effectsOn(S, { ti: me.ti, id: me.id }), ...effectsOn(S, { ti: me.ti })];
 // Compara con lo anterior: carta nueva, aflicción nueva, dado, timbre. Salen a pantalla completa.
 function diff() {
-  const fx = mine(), hand = [...me.hand, ...S.teams[me.ti].hand], cur = { fx: new Map(fx.map(e => [e.id, e])), hand: new Set(hand.map(c => c.uid)), buzz: canBuzz(S, me) && S.buzz.id, mis: me.mis?.uid };
+  const fx = mine(), hand = [...me.hand, ...S.teams[me.ti].hand], cur = { fx: new Map(fx.map(e => [e.id, e])), hand: new Set(hand.map(c => c.uid)), buzz: canBuzz(S, me) && S.buzz.id, mis: new Set((me.mis || []).map(m => m.uid)) };
   if (prev) {
     for (const e of fx) { const o = prev.fx.get(e.id); if ((!o && !e.pending) || (o?.pending && !e.pending)) { sheets.push({ k: 'fx', id: e.id }); navigator.vibrate?.(e.good ? 80 : [120, 60, 120]); } }
     for (const c of hand) if (!prev.hand.has(c.uid) && !used.has(c.uid)) { sheets.push({ k: 'card', uid: c.uid }); navigator.vibrate?.(60); }
     for (const [id, e] of prev.fx) if (!cur.fx.has(id)) toast(`Terminó ${e.name}`);
-    if (cur.mis && cur.mis !== prev.mis) { sheets.push({ k: 'mis' }); navigator.vibrate?.([60, 40, 60]); }
+    const nm = [...cur.mis].filter(x => !prev.mis.has(x)); if (nm.length) { sheets.push(nm.length === 1 ? { k: 'mis', uid: nm[0] } : { k: 'note', n: { icon: '📜', text: `Te llegaron ${nm.length} misiones secretas. Ábrelas a solas.` } }); navigator.vibrate?.([60, 40, 60]); }
     if (cur.buzz && cur.buzz !== prev.buzz) navigator.vibrate?.(200);
   }
   for (const n of S.notes || []) if (!notes.has(n.id)) { notes.add(n.id); if (prev && n.to && (n.to.id ? n.to.id === me.id : n.to.ti === me.ti)) sheets.push({ k: 'note', n }); }
@@ -63,7 +63,7 @@ function gameView() {
   <p class="st ${status === 'online' ? '' : status === 'connecting' ? 'connecting' : 'off'}">${ic(STATUS[status][1], 18)}${STATUS[status][0]}</p>
   ${fx.length ? `<div class="row" aria-label="Efectos sobre ti">${fx.map(e => effChip(S, e)).join('')}</div>` : ''}
   <div class="foes">${S.teams.map((x, i) => i === me.ti ? '' : `<span ${css(x)}>${crest(x, 18)}${esc(x.name)}<b>${x.score}</b></span>`).join('')}</div>${mid}
-  ${me.mis && S.phase === 'play' ? `<button class="mini mision" data-act="mis" data-k="mis"><span aria-hidden="true">📜</span><span class="grow">Carta secreta. Tócala a solas</span>${me.mis.claim ? 'En revisión' : me.mis.k === 'trampa' ? '' : `+${me.mis.pts}`}</button>` : ''}
+  ${S.phase === 'play' ? (me.mis || []).map(m => `<button class="mini mision" data-act="mis" data-uid="${m.uid}" data-k="${m.uid}"><span aria-hidden="true">📜</span><span class="grow">Carta secreta. Tócala a solas</span>${m.claim ? 'En revisión' : m.k === 'trampa' ? '' : `+${m.pts}`}</button>`).join('') : ''}
   ${hand('Mis cartas', me.hand, 'Con dos aciertos puedes ganar una carta.')}${t.hand.length ? hand(`Cartas de ${esc(t.name)}`, t.hand, '') : ''}
   ${sent.length ? `<section class="sec"><h2>Tus cartas problema en juego</h2>${sent.map(e => `<div>${effSentence(S, e)}, <span${until(e)}>${leftText(e, now())}</span></div>`).join('')}</section>` : ''}
   <button class="btn quiet" data-act="leave">Salir de la sala</button></div>`;
@@ -86,9 +86,9 @@ function precio() {
   const ya = S.guess.some(g => g.id === me.id), clock = S.timer ? `<div class="count" data-count="${S.timer.until}"></div>` : '';
   return `<form class="wait win" data-submit="guess"><h2>${GAMES.precio.icon} ${GAMES.precio.name}</h2>${clock}<p>${esc(S.q.text)}</p><label>Tu precio en pesos<input inputmode="numeric" name="v" data-input="guess" data-k="guess" value="${esc(guess)}" placeholder="$" maxlength="13" autocomplete="off" required style="min-height:56px;font-size:26px;text-align:center"></label><button class="btn pri big wide">${ya ? 'Cambiar mi precio' : 'Enviar precio'}</button>${ya ? '<p>Enviado. Puedes cambiarlo hasta que el host cierre.</p>' : ''}</form>`;
 }
-const misSheet = (o = {}) => {
-  const m = me.mis, tr = m?.k === 'trampa'; if (!m) return;
-  const como = m.claim ? '<p>El host la está revisando.</p>' : tr ? `<p><b>¿Ya cayó alguien? Toca quién:</b></p><div class="row">${S.players.filter(p => p.ti !== me.ti).map(p => `<button class="pl" style="--c:${esc(S.teams[p.ti].color)}" data-act="misClaim" data-id="${p.id}">${esc(p.name)}</button>`).join('')}</div>` : m.k ? `<p>El juego la cuenta solo. Vas ${m.n} de ${m.goal}.</p>` : '<button class="btn ok big wide" data-act="misClaim">¡La cumplí!</button>';
+const misSheet = (id, o = {}) => {
+  const m = (me.mis || []).find(m => m.uid === id), tr = m?.k === 'trampa'; if (!m) return;
+  const como = m.claim ? '<p>El host la está revisando.</p>' : tr ? `<p><b>¿Ya cayó alguien? Toca quién:</b></p><div class="row">${S.players.filter(p => p.ti !== me.ti).map(p => `<button class="pl" style="--c:${esc(S.teams[p.ti].color)}" data-act="misClaim" data-uid="${m.uid}" data-id="${p.id}">${esc(p.name)}</button>`).join('')}</div>` : m.k ? `<p>El juego la cuenta solo. Vas ${m.n} de ${m.goal}.</p>` : `<button class="btn ok big wide" data-act="misClaim" data-uid="${m.uid}">¡La cumplí!</button>`;
   modal(`<h2>${tr ? '🪤 Carta trampa' : '📜 Misión secreta'}</h2><p class="reto">${esc(m.text)}</p><p>${tr ? `Cuando pase, actívala: su equipo pierde <b>${m.pts} ${m.pts === 1 ? 'punto' : 'puntos'}</b>.` : `Vale <b>${m.pts} puntos</b> para tu equipo.`} No se la cuentes a nadie: si la revelas, la pierdes y tu equipo pierde 2 puntos.</p>${como}<button class="btn wide" data-act="close">Guardar en secreto</button>`, { id: 'mis', ...o });
 };
 // Solo quien actúa ve el reto. Su equipo y los rivales ven qué les toca hacer.
@@ -107,7 +107,7 @@ function sheet() {
   if (id.startsWith('o:') && ![...(me?.hand || []), ...(S?.teams?.[me?.ti]?.hand || [])].some(c => 'o:' + c.uid === id)) closeModal();
   if (modalId() || !me) return; const s = sheets.shift(); if (!s) return;
   const nextUp = { soft: false, close: () => setTimeout(render) }, ok = '<button class="btn pri big wide" data-act="close">Entendido</button>';
-  if (s.k === 'mis') return me.mis ? misSheet(nextUp) : sheet();
+  if (s.k === 'mis') return me.mis?.some(m => m.uid === s.uid) ? misSheet(s.uid, nextUp) : sheet();
   if (s.k === 'note') return modal(`<h2><span class="grab" aria-hidden="true">${esc(s.n.icon)}</span> Solo para ustedes</h2><p style="font-size:21px">${esc(s.n.text)}</p>${ok}`, nextUp);
   if (s.k === 'card') { const c = [...me.hand, ...S.teams[me.ti].hand].find(x => x.uid === s.uid); return c ? modal(`<h2>${me.hand.includes(c) ? 'Carta nueva' : 'Carta para tu equipo'}</h2>${cardFace(c)}${c.secret ? '<p><b>🤫 Es secreta.</b> No la muestres ni la cuentes. Si la revelas, la pierdes.</p>' : ''}${ok}`, nextUp) : sheet(); }
   const e = S.effects.find(x => x.id === s.id); return e ? fxSheet(e, nextUp) : sheet();
@@ -117,7 +117,7 @@ let waitPick = false;
 function pick(c) { const k = targetKinds(c); waitPick = false; modal(`<h2><span class="grab" aria-hidden="true">${esc(c.icon)}</span> ¿A quién le cae ${esc(c.name)}?</h2><p class="muted">Host también puede elegir. El primero decide.</p>${S.teams.map((t, i) => (k.includes('team') && i !== me.ti ? `<button class="pl" ${css(t)} aria-pressed="true" data-act="hit" data-uid="${c.uid}" data-ti="${i}">${crest(t, 18)}${esc(t.name)}</button>` : '') + (k.includes('player') ? S.players.filter(p => p.ti === i && p.id !== me.id).map(p => `<button class="pl" ${css(t)} data-act="hit" data-uid="${c.uid}" data-ti="${i}" data-id="${p.id}">${esc(p.name)}</button>`).join('') : '')).join('')}<button class="btn quiet" data-act="nopick" data-uid="${c.uid}">Cancelar</button>`, { soft: false, id: 'pick' }); }
 const markUsed = u => { used.add(u); setTimeout(() => { used.delete(u); render(); }, 6000); };
 const acts = {
-  close() { closeModal(); }, mis() { misSheet(); }, misClaim(d) { send('misClaim', { uid: me.mis.uid, target: d.id ? { id: d.id } : null }); closeModal(); toast('El host la revisa'); },
+  close() { closeModal(); }, mis(d) { misSheet(d.uid); }, misClaim(d) { send('misClaim', { uid: d.uid, target: d.id ? { id: d.id } : null }); closeModal(); toast('El host la revisa'); },
   borr(d, el) { borr.w[d.i] = el.value; }, miente(d) { borr.lie = +d.i; render(); }, pasa() { send('mj', {}); }, vota(d) { borr.v = d.n ? +d.v : d.v; send('mj', { v: borr.v }); render(); },
   palabras() { const l = borr.w.map(x => x.trim().toLowerCase()); if (new Set(l).size < 3) return toast('Escribe tres palabras distintas', true); send('mj', { w: borr.w }); toast('Palabras enviadas'); },
   frases() { if (borr.lie == null) return toast('Marca cuál es la mentira', true); send('mj', { items: borr.w, lie: borr.lie }); toast('Enviado'); },

@@ -148,7 +148,7 @@ a{color:var(--brass)}.modal ol{padding-left:22px}
 @media(max-width:720px){.vela{width:36px;margin-top:44px}.setup{padding-top:16px}.orn{gap:10px}.modal{padding:28px 20px}.fila>.seg{width:100%}}
 .grab{display:inline-block}
 .wait h2{margin:0 0 6px}.wait .count{font-size:64px}.reto{font:700 clamp(26px,8vw,38px)/1.2 var(--display);color:var(--text);overflow-wrap:anywhere;margin:6px 0 10px}
-.leaf .pl[aria-pressed=false]{color:#f3e6c8;opacity:.85}.leaf>.row>.cat{min-width:min-content}.tv .leaf .emo{font-size:calc(5vw*var(--s));letter-spacing:.1em}.tv .leaf>p:not(.q){font-size:calc(1.5vw*var(--s))}
+.leaf .pl{color:#f3e6c8}.leaf .pl[aria-pressed=false]{opacity:.85}.leaf>.row>.cat{min-width:min-content}.tv .leaf .emo{font-size:calc(5vw*var(--s));letter-spacing:.1em}.tv .leaf>p:not(.q){font-size:calc(1.5vw*var(--s))}
 @media(max-width:600px){.leaf>.row:has(>.cat){flex-wrap:wrap}.leaf>.row>.cat{flex-basis:100%}.tv .leaf .emo{font-size:44px}.tv .leaf>p:not(.q){font-size:16px}}
 .leaf .seg button[aria-pressed=false]{color:#f3e6c8}
 #cargando{position:fixed;left:16px;bottom:16px;z-index:60;display:flex;gap:12px;align-items:center;max-width:min(320px,calc(100vw - 32px));padding:12px 18px 14px 12px;background:#140c06f2;border:1px solid var(--brass);border-radius:4px;color:var(--text);line-height:1.25;overflow:hidden;pointer-events:none;box-shadow:0 8px 30px #000a}#cargando:empty{display:none}

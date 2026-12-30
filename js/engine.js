@@ -11,7 +11,7 @@ export const TEAM_DEFS = [
   { name: 'Los Grifos', color: '#74b4f2', crest: 'grifo' },
   { name: 'Los Basiliscos', color: '#bd9bf5', crest: 'basilisco' },
 ];
-export const VER = '2026-12-30.14'; // la sube `npm run version` antes de publicar; TV y celulares abiertos se actualizan solos
+export const VER = '2026-12-30.21'; // la sube `npm run version` antes de publicar; TV y celulares abiertos se actualizan solos
 export const COLORS = ['#e6b54a', '#ee6b52', '#74b4f2', '#bd9bf5', '#a8d15c', '#f291b8', '#5fd0c5', '#e9e2d0'];
 export const Q_TYPES = {
   multiple: 'Selección múltiple', truefalse: 'Verdadero o falso', order: 'Ordenar', multianswer: 'Varias correctas',
@@ -198,8 +198,8 @@ function fill(S, C, x) {
   if (x.k === 'rescate') { x.q = C.reto?.(x.q?.type); if (x.q) x.q.para = x.to.ti; return !!x.q; }
   if (x.giro) {
     const r = rank(S), con = S.players.filter(p => p.dev), l = con.length ? con : S.players;
-    x.k = pick(Object.keys(GIROS).filter(k => k !== x.k && !(k === 'impuesto' && !(r[0].s > r[1].s)) && !(k === 'trueque' && !S.teams.some(t => t.hand.length)) && !(k === 'mision' && !l.some(p => !p.mis)) && !(['estatua', 'dado'].includes(k) && !l.length)));
-    const p = pick(x.k === 'mision' ? l.filter(p => !p.mis) : l); x.to = x.k === 'impuesto' ? { ti: r[0].ti } : x.k === 'lluvia' ? null : propKinds(x).includes('team') ? { ti: Math.floor(C.rnd() * S.teams.length) } : propKinds(x).length ? { ti: p.ti, id: p.id } : null;
+    x.k = pick(Object.keys(GIROS).filter(k => k !== x.k && !(k === 'impuesto' && !(r[0].s > r[1].s)) && !(k === 'trueque' && !S.teams.some(t => t.hand.length)) && !(k === 'mision' && !l.length) && !(['estatua', 'dado'].includes(k) && !l.length)));
+    const p = pick(l); x.to = x.k === 'impuesto' ? { ti: r[0].ti } : x.k === 'lluvia' ? null : propKinds(x).includes('team') ? { ti: Math.floor(C.rnd() * S.teams.length) } : propKinds(x).length ? { ti: p.ti, id: p.id } : null;
   }
   const tipo = { lluvia: 'good', problema: 'bad', bad: 'bad', good: 'good', player: 'player' }[x.k]; x.card = tipo ? draw(C, tipo) : null;
   x.mis = x.k === 'mision' ? pickMission(C, player(S, x.to.id), x.mis) : null;
@@ -219,7 +219,6 @@ function applyProp(S, C, x, to) {
   if (to && (!S.teams[to.ti] || (to.id && p?.ti !== to.ti) || !kinds.includes(to.id ? 'player' : 'team'))) return no('Elige a otro');
   if (!to && kinds.length && x.k !== 'lluvia') return no('Elige a quién');
   if (x.k === 'impuesto' && !S.teams[to.ti].score) return no('Ese equipo no tiene puntos');
-  if (x.k === 'mision' && p.mis) return no(`${p.name} ya tiene una misión`);
   if (x.giro) {
     const [icon, name, tx] = GIROS[x.k], text = x.k === 'lluvia' && to ? `${targetName(S, to)} recibe una carta bendita.` : tx.replace('{x}', to ? targetName(S, to) : '');
     S.event = { id: uid(), icon, name, text, by: '¡Sorpresa!', to: '', bad: ['problema', 'estatua', 'impuesto'].includes(x.k), giro: true }; log(S, 'wand', `${name}. ${text}`, C.now);
@@ -247,17 +246,19 @@ function pickMission(C, p, no) { // evita las que ya tuvo y la que el host acaba
   const all = (C.missions || MISIONES).filter(m => m.text), l = all.filter(m => !(p?.old || []).includes(m.text) && m.text !== no?.text), o = l.length ? l : all;
   return o[Math.floor(C.rnd() * o.length)] || null;
 }
-function setMission(S, C, p, m) { p.mis = { ...m, uid: uid(), n: 0, claim: false }; p.old = [...(p.old || []), m.text]; log(S, 'send', `${p.name} recibe misión secreta: ${m.text}`, C.now); }
-const giveMission = (S, C, p, why) => !!p && !p.mis && !S.props?.some(x => x.k === 'mision' && x.to.id === p.id) && propose(S, C, { k: 'mision', to: { ti: p.ti, id: p.id }, why });
-function doneMission(S, C, p) {
-  const m = p.mis;
+// p.mis: lista, sin límite por jugador. Partida guardada de antes: era una sola.
+export const misl = p => (p.mis = Array.isArray(p.mis) ? p.mis : p.mis ? [p.mis] : []);
+const laMis = (p, id) => p && (id ? misl(p).find(m => m.uid === id) : misl(p)[0]), sinMis = (p, m) => { p.mis = misl(p).filter(x => x !== m); };
+function setMission(S, C, p, m) { misl(p).push({ ...m, uid: uid(), n: 0, claim: false }); p.old = [...(p.old || []), m.text]; log(S, 'send', `${p.name} recibe misión secreta: ${m.text}`, C.now); }
+const giveMission = (S, C, p, why) => !!p && !S.props?.some(x => x.k === 'mision' && x.to.id === p.id) && propose(S, C, { k: 'mision', to: { ti: p.ti, id: p.id }, why });
+function doneMission(S, C, p, m) {
   if (m.k === 'trampa') {
-    const v = m.victim, n = m.pts; if (!v || !S.teams[v.ti]) return; p.mis = null; p.mok = (p.mok || 0) + 1; score(S, C, v.ti, -n, 'Carta trampa');
+    const v = m.victim, n = m.pts; if (!v || !S.teams[v.ti]) return; sinMis(p, m); p.mok = (p.mok || 0) + 1; score(S, C, v.ti, -n, 'Carta trampa');
     S.event = { id: uid(), icon: '🪤', name: 'Carta trampa', text: `${m.text} Cayó ${targetName(S, v)}: ${S.teams[v.ti].name} pierde ${n} ${n === 1 ? 'punto' : 'puntos'}.`, by: p.name, to: '', bad: true, giro: true }; log(S, 'drama', `${p.name} activa su trampa: ${m.text} Cae ${targetName(S, v)} -${n}`, C.now); return;
-  } p.mis = null; p.mpts = (p.mpts || 0) + m.pts; p.mok = (p.mok || 0) + 1; S.teams[p.ti].score += m.pts;
+  } sinMis(p, m); p.mpts = (p.mpts || 0) + m.pts; p.mok = (p.mok || 0) + 1; S.teams[p.ti].score += m.pts;
   S.event = { id: uid(), icon: '📜', name: 'Misión cumplida', text: `${m.text} +${m.pts} para ${S.teams[p.ti].name}.`, by: p.name, to: '', bad: false, giro: true }; log(S, 'crown', `${p.name} cumple su misión: ${m.text} +${m.pts}`, C.now);
 }
-const avance = (S, C, p, k, v = 1) => { const m = p?.mis; if (m?.k !== k || !k) return; m.n = v ? m.n + v : 0; if (m.n >= m.goal) doneMission(S, C, p); };
+const avance = (S, C, p, k, v = 1) => { if (p && k) for (const m of [...misl(p)]) if (m.k === k) { m.n = v ? m.n + v : 0; if (m.n >= m.goal) doneMission(S, C, p, m); } };
 export const noBuzz = q => isTurn(q?.type) || q?.type === 'precio' || grupo.esGrupo(q?.type); // se juegan sin timbre
 function advance(S, C) {
   const between = S.qPhase !== 'none';
@@ -284,7 +285,7 @@ function play(S, C, found, target, by, from) {
   switch (card.action) {
     case 'restrict': case 'block': addEffect(S, C, card, target, firma, { from, secret }); break;
     case 'double': case 'second': case 'immunity': case 'vip': case 'mirror': case 'bet': addEffect(S, C, card, who, by, { secret }); break;
-    case 'mission': if (!owner?.id || !giveMission(S, C, player(S, owner.id), `${targetName(S, owner)} usó ${card.name}`)) back(S, C, found, owner?.id ? 'Ya tienes una misión. Cúmplela primero' : 'Solo la puede usar un jugador'); break;
+    case 'mission': if (!owner?.id || !giveMission(S, C, player(S, owner.id), `${targetName(S, owner)} usó ${card.name}`)) back(S, C, found, owner?.id ? 'Ya hay una misión en camino, o no quedan en Ajustes' : 'Solo la puede usar un jugador'); break;
     case 'duel': if (!owner?.id || player(S, target.id).ti === owner.ti) back(S, C, found, 'El duelo es entre un jugador y un rival'); else if (inPlay && !noBuzz(q)) { S.prevSel ||= S.selected; S.selected = [owner.id, target.id]; S.failed = []; } else S.only = [owner.id, target.id]; break;
     case 'curse': { const b = draw(C, 'bad'); if (b) addEffect(S, C, { ...b, action: 'restrict', dur: card.dur }, target, firma, { from, secret }); else back(S, C, found, 'No quedan cartas problema en el mazo'); break; }
     case 'eliminate': if (inPlay && q.options && q.answer && q.options.length - q.gone.length > q.answer.length) {
@@ -341,10 +342,14 @@ const HOST = {
   propOk(S, a, C) { const x = S.props?.find(x => x.id === a.id); if (x && applyProp(S, C, x, a.target)) S.props = S.props.filter(y => y !== x); },
   propNew(S, a, C) { const x = S.props?.find(x => x.id === a.id); if (x && !fill(S, C, x)) S.props = S.props.filter(y => y !== x); },
   propNo(S, a) { S.props = S.props?.filter(x => x.id !== a.id); },
-  misDrop(S, a) { const p = player(S, a.id); if (p) p.mis = null; },
-  misOk(S, a, C) { const p = player(S, a.id); if (p?.mis) doneMission(S, C, p); },
-  misNo(S, a) { const p = player(S, a.id); if (p?.mis) { p.mis.claim = false; p.mis.victim = null; S.notes.push({ id: uid(), to: { ti: p.ti, id: p.id }, icon: '📜', text: 'El host dice que tu misión aún no está cumplida.' }); } },
-  misLeak(S, a, C) { const p = player(S, a.id); if (!p?.mis) return; const m = p.mis; p.mis = null; score(S, C, p.ti, -2, 'Misión revelada'); S.event = { id: uid(), icon: '🤐', name: 'Misión revelada', text: `Contó su misión secreta. ${S.teams[p.ti].name} pierde 2 puntos.`, by: p.name, to: '', bad: true, giro: true }; log(S, 'x', `${p.name} contó su misión: ${m.text} -2`, C.now); },
+  misGive(S, a, C) { // el host la da directo. id 'todos' o un jugador; i: una de la lista, o nada: n al azar
+    const con = S.players.filter(p => p.dev), l = a.id === 'todos' ? (con.length ? con : S.players) : S.players.filter(p => p.id === a.id), fija = a.i != null && a.i !== '' ? (C.missions || MISIONES)[a.i] : null;
+    for (const p of l) for (let k = fija ? 1 : Math.min(50, Math.max(1, Math.floor(+a.n) || 1)); k--;) { const m = fija || pickMission(C, p); if (m?.text) setMission(S, C, p, m); }
+  },
+  misDrop(S, a) { const p = player(S, a.id), m = laMis(p, a.uid); if (m) sinMis(p, m); },
+  misOk(S, a, C) { const p = player(S, a.id), m = laMis(p, a.uid); if (m) doneMission(S, C, p, m); },
+  misNo(S, a) { const p = player(S, a.id), m = laMis(p, a.uid); if (m) { m.claim = false; m.victim = null; S.notes.push({ id: uid(), to: { ti: p.ti, id: p.id }, icon: '📜', text: 'El host dice que tu misión aún no está cumplida.' }); } },
+  misLeak(S, a, C) { const p = player(S, a.id), m = laMis(p, a.uid); if (!m) return; sinMis(p, m); score(S, C, p.ti, -2, 'Misión revelada'); S.event = { id: uid(), icon: '🤐', name: 'Misión revelada', text: `Contó su misión secreta. ${S.teams[p.ti].name} pierde 2 puntos.`, by: p.name, to: '', bad: true, giro: true }; log(S, 'x', `${p.name} contó su misión: ${m.text} -2`, C.now); },
   guessFor(S, a, C) { putGuess(S, C, +a.ti, null, a.v); },
   setPrice(S, a) { const q = curQ(S), n = price(a.v); if (q?.type === 'precio' && S.qPhase === 'question' && n) { q.price = n; q.solution = cop(n); } },
   priceEnd(S, a, C) { const q = curQ(S); if (q?.type !== 'precio' || S.qPhase !== 'question') return; S.timer = null;
@@ -360,6 +365,9 @@ const HOST = {
   dismissAsk(S) { S.ask = null; },
   mj(S, a, C) { grupo.host(S, a, C); },
   showQ(S, a, C) { if (S.qPhase === 'category') { S.qPhase = 'question'; S.event = null; if (isTurn(curQ(S).type)) turn(S, curQ(S).para); if (grupo.esGrupo(curQ(S).type)) grupo.abre(S, C); } },
+  award(S, a, C) { // ya revelada y nadie la ganó con timbre: el host elige
+    const q = curQ(S); if (S.qPhase !== 'revealed' || !q || noBuzz(q) || q.type === 'lightning' || S.won === q.id || !S.teams[a.ti] || (a.id && player(S, a.id)?.ti !== +a.ti)) return;
+    S.qPhase = 'question'; S.buzz = { open: false, id: uid(), first: { ti: +a.ti, id: a.id || null } }; HOST.mark(S, { ok: true }, C); },
   reveal(S) { if (curQ(S)) { S.qPhase = 'revealed'; S.buzz.open = false; } },
   next(S, a, C) { if (S.qPhase !== 'none' || S.qi + 1 < S.queue.length) advance(S, C); },
   image(S, a) { const q = S.queue.find(x => x.id === a.qid); if (q) q.imageUrl = a.url; },
@@ -379,7 +387,7 @@ const HOST = {
       log(S, 'check', `${who || S.teams[ti].name} acierta. +${pts} para ${S.teams[ti].name}`, C.now);
       if (p && ++p.correct % 2 === 0) propose(S, C, { k: 'player', to: { ti, id }, why: `${p.name} lleva ${p.correct} aciertos` });
       milestone(S, C, ti, before); raceHit(S, C, ti);
-      S.qPhase = 'revealed'; S.buzz.open = false; S.hint = null;
+      S.qPhase = 'revealed'; S.won = q?.id; S.buzz.open = false; S.hint = null;
       avance(S, C, p, 'racha'); if (S.failed.length) avance(S, C, p, 'robo'); if (p && S.diff === 3) giveMission(S, C, p, `${p.name} acertó una difícil`); // pregunta difícil acertada: misión secreta
     } else if (useEffect(S, C, 'immunity', ti, id)) { resetBuzz(S); }
     else if (useEffect(S, C, 'second', ti, id)) { log(S, 'rotate', `${who || S.teams[ti].name} intenta otra vez`, C.now); }
@@ -443,7 +451,7 @@ const PHONE = {
     if (S.buzz.id === a.id && canBuzz(S, me)) { S.buzz.first = { ti: me.ti, id: me.id, at: C.now }; S.buzz.open = false; log(S, 'bell', `${me.name} (${S.teams[me.ti].name}) timbró primero`, C.now); avance(S, C, me, 'timbre'); } },
   mj(S, a, C, me) { grupo.celular(S, a, C, me); },
   guess(S, a, C, me) { if (me && S.selected.includes(me.id)) putGuess(S, C, me.ti, me.id, a.v); },
-  misClaim(S, a, C, me) { const m = me?.mis; if (!m || m.uid !== a.uid || (m.k && m.k !== 'trampa')) return; if (m.k) { const v = player(S, a.target?.id); if (!v || v.ti === me.ti) return; m.victim = { ti: v.ti, id: v.id }; } m.claim = true; C.toast?.(`${me.name} ${m.k ? 'activa una trampa' : 'dice que cumplió su misión'}`); },
+  misClaim(S, a, C, me) { const m = a.uid && laMis(me, a.uid); if (!m || (m.k && m.k !== 'trampa')) return; if (m.k) { const v = player(S, a.target?.id); if (!v || v.ti === me.ti) return; m.victim = { ti: v.ti, id: v.id }; } m.claim = true; C.toast?.(`${me.name} ${m.k ? 'activa una trampa' : 'dice que cumplió su misión'}`); },
   unpick(S, a, C, me) { if (me && S.pick?.id === me.id && S.pick.uid === a.uid) S.pick = null; },
   leave(S, a, C, me) { if (me) { me.dev = null; log(S, 'door', `${me.name} salió`, C.now); } },
 };
