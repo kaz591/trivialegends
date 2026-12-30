@@ -11,7 +11,7 @@
 3. QR lleva el código. Celular pide equipo, luego nombre.
 4. Puestos nacen "Jugador 1", "Jugador 2". Nombre nuevo reemplaza el primer puesto libre. Sin puestos libres, se suma como jugador extra. También puede elegir puesto libre.
 5. Host recibe aviso con nombre y equipo. Se puede entrar con la partida en marcha.
-6. Host renombra y saca jugadores. Partida nueva borra a todos.
+6. Host renombra (lápiz junto al nombre, en la sala y jugando) y saca jugadores. Reiniciar partida o Revancha: a cero, con los mismos jugadores, vuelve a la sala. Partida nueva borra a todos.
 
 ## Preguntas
 - Host elige cuántas generar (1, 2, 3, 5 o 10; empieza en 1) y qué: mezcla mitad mini juegos, solo mini juegos, solo preguntas o un tipo. Categoría escrita vale solo para la primera; las otras, categorías distintas al azar. Generar con una pregunta en juego suma a la cola.
@@ -46,6 +46,7 @@ Fiesta tipo Bamboozled: pasan cosas, no solo preguntas. Lista y reglas en `js/ga
 - Al dar o usar una carta, desaparece o aparece al instante en host y celular, sin abrir ni cerrar nada.
 - Celular: carta nueva sale a pantalla completa. Tocar carta muestra detalle y "Usar carta".
 - Usarla ejecuta su efecto de verdad (lista en `ACTIONS`). Si no puede aplicarse, vuelve a la mano. Decreto del Dragón lleva la cuenta de aciertos y anuncia quién gana la ronda.
+- Carta usada contra una persona es secreta: se enteran solo quien la usa, el host y esa persona. La TV no muestra carta, dado ni efecto. Contra un equipo sí es pública.
 - Con objetivo: jugador y host pueden elegir; el primero decide.
 - Editor: icono, nombre, texto, acción, objetivo (equipo, jugador, ambos), duración en preguntas o minutos, fija o por D20.
 - IA lee solo cartas sin acción, una vez, y guarda el resultado.

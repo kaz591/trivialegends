@@ -25,13 +25,13 @@ const LET = ['A', 'B', 'C', 'D', 'E', 'F'];
 export function newState(room) {
   return { v: 10, room, gameId: uid(), phase: 'setup', diff: 2, teams: TEAM_DEFS.slice(0, 2).map(t => ({ ...t })), perTeam: 2, players: [] };
 }
-export function newGame(S, now = Date.now()) {
+export function newGame(S, now = Date.now(), keep = false) { // keep: revancha con los mismos jugadores
   const teams = S.teams.map(t => ({ name: t.name, color: t.color, crest: t.crest, score: 0, hand: [] }));
-  const players = [];
-  teams.forEach((t, ti) => { for (let i = 0; i < S.perTeam; i++) players.push({ id: uid(), dev: null, ti, name: `Jugador ${i + 1}`, correct: 0, hand: [] }); });
+  const players = keep ? S.players.map(({ id, dev, ti, name }) => ({ id, dev, ti, name, correct: 0, hand: [] })) : [];
+  if (!keep) teams.forEach((t, ti) => { for (let i = 0; i < S.perTeam; i++) players.push({ id: uid(), dev: null, ti, name: `Jugador ${i + 1}`, correct: 0, hand: [] }); });
   Object.assign(S, { gameId: uid(), phase: 'lobby', teams, players, queue: [], qi: -1, qPhase: 'none', effects: [], selected: players.map(p => p.id),
     buzz: { open: false, id: null, first: null }, failed: [], pick: null, dice: null, diceQ: [], draw: null, hint: null, notes: [], ask: null,
-    lastScore: null, event: null, timer: null, bonusTime: 0, race: null, duel: null, pts: null, mg: null, giros: S.giros !== false, log: [], history: [], startedAt: now });
+    lastScore: null, event: null, timer: null, bonusTime: 0, race: null, duel: null, pts: null, mg: null, mgTi: null, giros: S.giros !== false, log: [], history: [], startedAt: now });
   return S;
 }
 
@@ -136,7 +136,7 @@ function addEffect(S, C, card, target, by, over = {}) { // over.from: quién la 
   const e = { id: uid(), icon: card.icon, name: card.name, text: card.effect, action: card.action, good: !['restrict', 'block'].includes(card.action), target, by, unit: d.unit, left: d.n, ...over };
   if (e.unit === 'uso' && !e.good) { e.unit = 'preguntas'; e.left = 1; }
   if (e.unit === 'preguntas' && ['question', 'revealed'].includes(S.qPhase)) e.fresh = true; // pregunta en curso no descuenta
-  if (e.left === 'd20') { e.pending = true; S.effects.push(e); openDice(S, C, { who: S._roller || { host: true }, label: `${card.name}: ¿cuánto dura?`, use: { k: 'duration', eid: e.id, unit: d.unit } }); }
+  if (e.left === 'd20') { e.pending = true; S.effects.push(e); openDice(S, C, { who: S._roller || { host: true }, label: `${card.name}: ¿cuánto dura?`, use: { k: 'duration', eid: e.id, unit: d.unit }, secret: e.secret }); }
   else { if (e.unit === 'minutos') e.until = C.now + e.left * 60000; S.effects.push(e); }
   log(S, e.good ? 'sparkles' : 'skull', `${targetName(S, target)} ${e.good ? 'gana' : 'sufre'} ${e.name}. Por ${by}`, C.now);
   return e;
@@ -206,15 +206,16 @@ function play(S, C, found, target, by, from) {
   const { card, owner } = found; const me = owner || target || { ti: 0 };
   if (found.hand) found.hand.splice(found.hand.indexOf(card), 1); else S.draw = null; // carta sale de la mano aquí, siempre
   S.pick = null;
-  S.event = { id: uid(), icon: card.icon, name: card.name, text: card.effect, by, to: needsTarget(card) ? targetName(S, target) : '', bad: ['restrict', 'block', 'curse', 'stealpoints'].includes(card.action) };
-  log(S, 'swords', `${by} usó ${card.name}${S.event.to ? ' contra ' + S.event.to : ''}`, C.now);
+  const secret = !!(needsTarget(card) && target?.id); // carta a una persona: solo se enteran quien la usa, el host y esa persona. La TV no
+  S.event = secret ? null : { id: uid(), icon: card.icon, name: card.name, text: card.effect, by, to: needsTarget(card) ? targetName(S, target) : '', bad: ['restrict', 'block', 'curse', 'stealpoints'].includes(card.action) };
+  log(S, 'swords', `${by} usó ${card.name}${needsTarget(card) ? ' contra ' + targetName(S, target) : ''}${secret ? ', en secreto' : ''}`, C.now);
   S._roller = owner ? owner : { host: true };
   const q = curQ(S), inPlay = !!q && ['category', 'question'].includes(S.qPhase), who = owner?.id ? { ti: owner.ti, id: owner.id } : { ti: me.ti };
   const dice = (use, w = S._roller) => openDice(S, C, { who: w, label: card.name, use });
   switch (card.action) {
-    case 'restrict': case 'block': addEffect(S, C, card, target, by, { from }); break;
+    case 'restrict': case 'block': addEffect(S, C, card, target, by, { from, secret }); break;
     case 'double': case 'second': case 'immunity': case 'vip': addEffect(S, C, card, who, by); break;
-    case 'curse': { const b = draw(C, 'bad'); if (b) addEffect(S, C, { ...b, action: 'restrict', dur: card.dur }, target, by, { from }); else back(S, C, found, 'No quedan cartas problema en el mazo'); break; }
+    case 'curse': { const b = draw(C, 'bad'); if (b) addEffect(S, C, { ...b, action: 'restrict', dur: card.dur }, target, by, { from, secret }); else back(S, C, found, 'No quedan cartas problema en el mazo'); break; }
     case 'eliminate': if (inPlay && q.options && q.answer && q.options.length - q.gone.length > q.answer.length) {
       const wrong = q.options.map((_, i) => i).filter(i => !q.answer.includes(i) && !q.gone.includes(i));
       q.gone.push(...shuffle(wrong, C.rnd).slice(0, Math.min(2, Math.max(0, wrong.length)))); } else back(S, C, found, 'Esta pregunta no tiene opciones para quitar'); break;
@@ -309,6 +310,7 @@ const HOST = {
   diceClose(S) { S.dice = S.diceQ.shift() || null; },
   timer(S, a, C) { if (a.stop) { S.timer = null; return; } clock(S, C, +a.s || 60); },
   lightNext(S, a, C) { const q = curQ(S); if (!q?.list) return; if (a.ti != null) milestone(S, C, +a.ti, score(S, C, +a.ti, 1, 'Relámpago')); if (q.li < q.list.length - 1) q.li++; else { S.qPhase = 'revealed'; S.timer = null; } },
+  restart(S, a, C) { newGame(S, C.now, true); },
   rename(S, a) { const p = player(S, a.id); if (p && a.name) p.name = a.name.slice(0, 20); },
   addPlayer(S, a) { const p = { id: uid(), dev: null, ti: +a.ti, name: `Jugador ${S.players.filter(x => x.ti == a.ti).length + 1}`, correct: 0, hand: [] }; S.players.push(p); S.selected.push(p.id); },
   kick(S, a, C) { const p = player(S, a.id); if (!p) return; S.players = S.players.filter(x => x !== p); S.selected = S.selected.filter(x => x !== p.id); S.effects = S.effects.filter(e => e.target.id !== p.id);

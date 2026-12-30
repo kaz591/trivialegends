@@ -15,7 +15,7 @@ export function start() {
   document.addEventListener('click', () => document.documentElement.requestFullscreen?.().catch(() => {})); addEventListener('resize', fit); document.fonts?.ready.then(fit); wake(); render();
 }
 const css = t => `style="--c:${esc(t.color)}"`;
-const fx = (ti) => S.effects.filter(e => e.target.ti === ti).map(e => `<div class="${e.good ? 'good' : ''}"><span aria-hidden="true">${esc(e.icon)}</span><span>${esc(e.name)}${e.target.id ? ` <b>${esc(targetName(S, e.target))}</b>` : ''}</span><span class="left"${until(e)}>${leftText(e, now())}</span></div>`).join('');
+const fx = (ti) => S.effects.filter(e => e.target.ti === ti && !e.secret).map(e => `<div class="${e.good ? 'good' : ''}"><span aria-hidden="true">${esc(e.icon)}</span><span>${esc(e.name)}${e.target.id ? ` <b>${esc(targetName(S, e.target))}</b>` : ''}</span><span class="left"${until(e)}>${leftText(e, now())}</span></div>`).join('');
 const ban = ti => { const t = S.teams[ti]; if (!t) return ''; const max = Math.max(...S.teams.map(x => x.score)); return `<div class="tm"><div class="banner ${t.score && t.score === max ? 'lead' : ''}" ${css(t)}><span class="nm">${crest(t, 26)}${esc(t.name)}</span><span class="pt">${t.score}</span></div><div class="efs">${fx(ti)}</div></div>`; };
 function render() {
   if (!S || S.phase === 'setup') return put('#app', `<div class="center">${title('Crónica del saber', 'h1')}<p>${S ? 'Host arma los equipos.' : status === 'denied' ? 'Firebase bloquea la sala. Mira Conexión en la pantalla del host.' : status === 'offline' ? 'Sin conexión. Reintentando.' : `Buscando sala ${esc(room)}`}</p></div>`);
@@ -54,7 +54,7 @@ function mid() {
 // Opciones SIEMPRE visibles: baja el tamaño hasta que quepa todo.
 function fit() { const l = $('.tv .leaf'); if (!l || innerWidth <= 800) return; let s = 1.45; l.style.setProperty('--s', s); while (l.scrollHeight > l.clientHeight + 1 && s > .35) { s -= .05; l.style.setProperty('--s', s); } l.querySelectorAll('img').forEach(i => { i.onload = fit; i.onerror = () => { i.remove(); fit(); }; }); }
 function over() {
-  let h = ''; const d = S.dice;
+  let h = ''; const d = S.dice?.secret ? null : S.dice;
   if (d && S.phase === 'play') h = `<div class="over"><h2>${esc(d.label)}</h2>${d20(d)}<p class="dice-msg ${landed(d.id) ? 'on' : ''}">${esc(d.msg || (d.result == null ? '' : ''))}</p>${d.result == null ? `<h2>${d.who.host ? 'Lanza el host' : `Lanza ${esc(targetName(S, d.who))}`}</h2>` : ''}</div>`;
   else if (goal) { const t = S.teams[goal.ti]; h = `<div class="over goal" ${css(t)}><h2>${esc(t.name)}</h2><b>+${goal.pts}</b><p>${esc(goal.who)}</p></div>`; }
   else if (showEv) h = `<div class="over"><h2>${esc(showEv.by)} ${showEv.giro ? '' : showEv.to ? `contra ${esc(showEv.to)}` : 'usa carta'}</h2>${cardFace({ icon: showEv.icon, name: showEv.name, effect: showEv.text, type: showEv.bad ? 'bad' : 'good', dur: null }).replace(/<footer>.*<\/footer>/, '')}</div>`;
