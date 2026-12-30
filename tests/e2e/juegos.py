@@ -11,7 +11,7 @@ with sync_playwright() as pw:
     h=page(U,1440,900); h.wait_for_selector('.st:has-text("En línea")'); h.click('text=Abrir la sala'); code=h.inner_text('.lobby .code'); tv=page(U+f'?mode=tv&room={code}',1280,720)
     ph={}
     for n,t in (('Ana',0),('Leo',0),('Beto',1)):
-        p=page(U+f'?mode=player&room={code}',390,844); p.click(f'.tpick >> nth={t}'); p.fill('[name=n]',n); p.click('text=Entrar a la batalla'); p.wait_for_selector('.foes'); ph[n]=p
+        p=page(U+f'?mode=player&room={code}',390,844); p.click(f'.tpick >> nth={t}'); p.fill('[name=n]',n); p.click('text=Entrar a la batalla'); p.wait_for_selector('.foes'); ph[n]=p; p.add_locator_handler(p.locator('.modal >> text=Entendido'),lambda l:l.click()) # carta ganada puede llegar en cualquier momento
     def shot(tag):
         for n,p in (('host',h),('tv',tv),('ana',ph['Ana'])):
             for w,hh in (((1440,900),(1280,720),(390,844)) if n!='ana' else ((390,844),)):
@@ -28,16 +28,11 @@ with sync_playwright() as pw:
         h.click('[data-act=mgStart]'); tv.wait_for_selector('.count'); reto=h.evaluate("document.querySelector('.leaf .ans').firstChild.textContent"); a=ph['Ana']; a.wait_for_selector('.wait.win .count')
         sees=[reto in p.inner_text('body') for p in (a,ph['Leo'],ph['Beto'],tv)]; want={'tres':[0,0,0,1],'sino':[0,0,0,0]}.get(k,[1,0,0,0]); assert sees==[bool(x) for x in want],(k,reto,sees); shot(k)
         h.click('[data-act=mgNext][data-ok]'); h.click('[data-act=mgNext]:not([data-ok])'); h.click('[data-act=mgEnd]'); pts+=1; h.wait_for_selector(f'#side .banner .pt >> nth=0'); tv.wait_for_selector('.ans'); assert h.inner_text('#side .banner .pt >> nth=0')==str(pts),k
-        # cruzar 5 puntos da carta: cerrar avisos en el celular
-        for p in ph.values():
-            while p.locator('.modal >> text=Entendido').count(): p.click('.modal >> text=Entendido'); p.wait_for_timeout(80)
         print('OK',k,'|',reto)
     shot('fin-turno')
     for k in ('emojis','letra','duelo'):
         gen(k); tv.wait_for_selector('.tv .leaf:not(.only)'); shot(k); old=h.inner_text('.leaf .q'); h.click('[data-act=regen]'); h.click('text=Revelar pregunta'); assert h.inner_text('.leaf .q')!=old,k
         h.click('text=Habilitar timbre'); ph['Beto'].click('.dome'); h.click('text=Correcta >> nth=0'); h.wait_for_selector('.leaf .ans')
-        for p in ph.values():
-            while p.locator('.modal >> text=Entendido').count(): p.click('.modal >> text=Entendido'); p.wait_for_timeout(80)
         print('OK',k,'y regenerar |',old)
     h.click('[data-act=gn][data-n="3"]'); h.select_option('[data-change=gtype]','random'); h.click('[data-submit=gen] .btn.big'); h.wait_for_selector('text=Regenerar las 2 que faltan'); h.click('[data-act=regenRest]'); h.wait_for_selector('text=Regenerar las 2 que faltan'); print('OK cantidad 3 y regenerar las que faltan'); b.close()
 for x in bad: print('MAL',*x)
