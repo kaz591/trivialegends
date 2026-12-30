@@ -106,3 +106,6 @@ Campana con contador. Guarda todo lo ocurrido, con hora y desplazamiento, sin bo
 
 ## Conexión
 Estado siempre visible. Si Firebase bloquea, la app dice la causa y cómo arreglarla. Reconecta sola. TV en el mismo navegador funciona sin Firebase.
+
+## Estandartes
+- Salen de los GIF originales con `python tools/estandartes.py CARPETA`: una hoja de 54 cuadros por color y `css/estandartes.css`. El número copia el movimiento medido en la tela, con el mismo reloj; `put()` conserva la fase al repintar.

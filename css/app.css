@@ -54,9 +54,7 @@ textarea{min-height:88px;resize:vertical}input[type=checkbox]{width:22px;min-hei
 .step{display:flex;align-items:center;gap:4px}.step b{min-width:44px;text-align:center;font:700 24px var(--display)}
 /* estandarte: tela gris teñida con el color del equipo; ribete dorado encima */
 .banner{--c:#e6b54a;--d:var(--c);--d:color-mix(in srgb,var(--c) 42%,#160a04);position:relative;isolation:isolate;color:#fff3d6;text-shadow:0 1px 3px #000c;padding:16px 20px 40px;display:grid;gap:2px;background:none}
-.banner::before,.banner::after{content:"";position:absolute;inset:0;z-index:-1}
-.banner::before{background:url(../img/tela.webp) 0 0/100% 100%,var(--d);background-blend-mode:multiply;-webkit-mask:url(../img/tela.webp) 0 0/100% 100%;mask:url(../img/tela.webp) 0 0/100% 100%}
-.banner::after{background:url(../img/ribete.webp) 0 0/100% 100%}
+.banner::before{content:"";position:absolute;inset:0;z-index:-1}
 .banner .nm{display:flex;align-items:center;gap:8px;font:700 18px/1.15 var(--display);min-width:0;overflow-wrap:anywhere}
 .banner .pt{font:700 56px/1 var(--display);font-variant-numeric:tabular-nums;color:#ffe6a1}
 .banner.lead .pt{text-shadow:0 0 22px #ffcf5acc,0 1px 3px #000}
@@ -177,3 +175,5 @@ a{color:var(--brass)}.modal ol{padding-left:22px}
 .fallos{display:flex;justify-content:space-between;align-items:center;gap:16px}.fallos i{font-style:normal;font-weight:800;font-size:1.8em;margin-left:.25em;color:#0002}.fallos i.si{color:#a3160c}
 .wait input{font:500 18px/1.3 var(--body,inherit);color:var(--text)}.wait .btn{margin-top:6px}.wait .btn[aria-pressed=true]{border-color:var(--brass);background:#5a3d14}.wait .row{justify-content:center}.frase{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}.frase .btn{margin:0;font-size:15px}
 .opts.cien li>b{flex:none;white-space:nowrap}
+.banner,.tv .banner,.ph .banner,.ph .banner.tpick{padding-inline:max(18px,11%)}.podium .banner .pt{justify-self:center}
+.podium .banner{padding-bottom:max(76px,6vw)}

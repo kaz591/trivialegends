@@ -6,7 +6,7 @@ export const $ = (s, r = document) => r.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const nl = s => esc(s).replace(/\n/g, '<br>');
 // Pinta solo si cambió. Conserva foco, scroll y animaciones del resto.
-export function put(sel, html) { const el = typeof sel === 'string' ? $(sel) : sel; if (!el || el._h === html) return false; const a = document.activeElement, k = el.contains(a) && a.dataset?.k, at = k && a.selectionStart; el._h = html; el.innerHTML = html; if (k) { const n = $(`[data-k="${CSS.escape(k)}"]`, el); n?.focus(); if (at != null) try { n.setSelectionRange(at, at); } catch { /* sin cursor */ } } return true; }
+export function put(sel, html) { const el = typeof sel === 'string' ? $(sel) : sel; if (!el || el._h === html) return false; const a = document.activeElement, k = el.contains(a) && a.dataset?.k, at = k && a.selectionStart; el._h = html; el.innerHTML = html; el.querySelectorAll('.banner').forEach(b => b.style.setProperty('--t', `-${Math.round(performance.now())}ms`)); /* la tela sigue donde iba, no salta al repintar */ if (k) { const n = $(`[data-k="${CSS.escape(k)}"]`, el); n?.focus(); if (at != null) try { n.setSelectionRange(at, at); } catch { /* sin cursor */ } } return true; }
 export function toast(t, bad) { const d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : ''); d.textContent = t; $('#toasts').append(d); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); setTimeout(() => d.remove(), 4200); }
 // Un solo oyente: <button data-act="x" data-…> llama a acts.x(dataset, el, ev)
 export function bind(acts) {

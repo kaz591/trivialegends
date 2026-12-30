@@ -23,6 +23,15 @@ with sync_playwright() as pw:
     def cierra(): h.click('[data-op=cierra]'); h.wait_for_selector('.leaf >> text=Cerrar tanda'); tv.wait_for_selector('.goal',state='detached')
     h.click('text=Empezar partida'); h.click('[data-act=giros]')
     gen('probable'); [ph[n].click('.wait .pl:has-text("Lu")') for n in ('Ana','Beto','Lu')]; ph['Leo'].click('.wait .pl:has-text("Ana")'); h.wait_for_selector('text=4 de 4 votos'); shot('probable',tv=tv,cel=ph['Ana'],host=h); cierra(); assert pts()==[1,2],pts(); shot('probable-fin',tv=tv); print('OK probable')
+    # el número va con la tela: mismo reloj, se mueve, y un repintado no reinicia el vaivén
+    T="()=>[...document.querySelectorAll('.banner')].map(b=>b.getAnimations({subtree:true}).filter(a=>/^(tela|num)-/.test(a.animationName)).map(a=>a.currentTime+Math.max(0,-a.effect.getTiming().delay)))"
+    r=tv.evaluate(T); assert len(r)==2 and all(len(x)==2 and abs(x[0]-x[1])<1 for x in r),r
+    fase="()=>{const a=document.querySelector('.tv .banner').getAnimations({subtree:true}).find(a=>/^num-/.test(a.animationName));return a.effect.getComputedTiming().progress*3240-performance.now()%3240}"
+    f0=tv.evaluate(fase); h.click('[data-act=adj][data-n="1"] >> nth=0'); tv.wait_for_function("document.querySelector('.tv .banner .pt').textContent=='2'"); f1=tv.evaluate(fase); h.click('[data-act=adj][data-n="-1"] >> nth=0'); d=abs(f0-f1)%3240; assert min(d,3240-d)<70,(f0,f1)
+    P="ms=>{for(const a of document.getAnimations())if(/^(tela|num)-/.test(a.animationName)){a.pause();a.currentTime=ms-a.effect.getTiming().delay*-1+3240*1000}}"
+    m=set(); tv.wait_for_selector('.goal',state='detached'); tv.wait_for_function("document.querySelector('.tv .banner .pt').textContent=='1'")
+    for i in range(6): tv.evaluate(P,i*540+5); m.add(tv.evaluate("getComputedStyle(document.querySelector('.tv .banner .pt')).transform")); tv.screenshot(path=f'{OUT}tela{i}.png',clip={'x':0,'y':0,'width':250,'height':200})
+    tv.evaluate("for(const a of document.getAnimations())if(/^(tela|num)-/.test(a.animationName))a.play()"); assert len(m)>3,m; print('OK número pegado a la tela')
     gen('verdades'); h.click('.leaf [data-op=quien][data-ti="0"]'); h.click('.leaf .pl:has-text("Ana")'); a=ph['Ana']; [a.fill(f'[data-k=b{i}]',x) for i,x in enumerate(('Dormí en un aeropuerto','Nadé con tiburones','Perdí un vuelo por comer'))]; a.click('[data-act=miente] >> nth=1'); assert a.input_value('[data-k=b2]')=='Perdí un vuelo por comer'; shot('verdades-escribe',cel=a); a.click('.wait >> text=Enviar'); ph['Beto'].click('.wait [data-act=vota] >> nth=0'); ph['Lu'].click('.wait [data-act=vota] >> nth=1'); h.wait_for_selector('text=2 votos de los rivales'); shot('verdades',tv=tv,cel=ph['Beto'],host=h); cierra(); assert pts()==[2,2],pts(); shot('verdades-fin',tv=tv); print('OK verdades')
     gen('telepatia'); W={'Ana':('Sol','arena','toalla'),'Leo':('toallas','sol','gafas'),'Beto':('agua','silla','radio'),'Lu':('sombrilla','pelota','mar')}
     for n,w in W.items(): [ph[n].fill(f'[data-k=b{i}]',x) for i,x in enumerate(w)]; ph[n].click('.wait >> text=Enviar')
